@@ -83,7 +83,7 @@ internal sealed class WindowsHelloPresenceCheck : IUserPresenceCheck
             Height = 1,
             Topmost = true,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
-            Title = "PasteFlow",
+            Title = "Remplico",
         };
         owner.Show();
         _ = owner.Activate();

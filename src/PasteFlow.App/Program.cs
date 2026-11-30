@@ -230,7 +230,7 @@ internal static class Program
             {
                 bitwarden.Lock();
                 bitwardenSession.Delete();
-                notifier.Notify("Bitwarden verrouillé : PasteFlow ne remplit plus les mots de passe.");
+                notifier.Notify("Bitwarden verrouillé : Remplico ne remplit plus les mots de passe.");
                 return;
             }
 
@@ -267,7 +267,7 @@ internal static class Program
             if (ConfirmWindow.Ask(
                 Icons.History,
                 "Effacer l'historique ?",
-                "PasteFlow oubliera les valeurs apprises de tes remplissages. Ta fiche, elle, est gardée.",
+                "Remplico oubliera les valeurs apprises de tes remplissages. Ta fiche, elle, est gardée.",
                 "Effacer",
                 isDestructive: true))
             {
@@ -326,7 +326,7 @@ internal static class Program
                 new('M', "Effacer la mémoire de l'écran", ClearScreenMemory, Icon: Icons.Delete),
                 UpdateEntry(updates),
                 ErrorLogEntry(notifier),
-                new('Q', "Quitter PasteFlow", application.Shutdown, Icon: Icons.Power),
+                new('Q', "Quitter Remplico", application.Shutdown, Icon: Icons.Power),
             });
             if (isNearTray)
             {
@@ -360,8 +360,8 @@ internal static class Program
         {
             trayIcon.ShowStatus(activation.UndoHotkey is null ? $"{hotkey} actif" : $"{hotkey} actif, {undoHotkey} pour annuler");
             notifier.Notify(isMenuReady
-                ? $"PasteFlow est lancé. Appuie sur {hotkey} pour le tester, {menuHotkey} pour son menu."
-                : $"PasteFlow est lancé. Appuie sur {hotkey} pour le tester.");
+                ? $"Remplico est lancé. Appuie sur {hotkey} pour le tester, {menuHotkey} pour son menu."
+                : $"Remplico est lancé. Appuie sur {hotkey} pour le tester.");
         }
         else
         {
@@ -427,7 +427,7 @@ internal static class Program
 
         if (added > 0)
         {
-            notifier.Notify("Ta fiche démarre avec ton nom et ton e-mail Windows. Clic droit sur l'icône PasteFlow, « Ma fiche… », pour la compléter.");
+            notifier.Notify("Ta fiche démarre avec ton nom et ton e-mail Windows. Clic droit sur l'icône Remplico, « Ma fiche… », pour la compléter.");
         }
     }
 
@@ -489,17 +489,17 @@ internal static class Program
         // A version ready is installed at once; otherwise the menu looks for one now, or says why it cannot
         if (updates.IsUpdateReady)
         {
-            return new MenuEntry('U', $"Installer PasteFlow {updates.ReadyVersion} et redémarrer", updates.InstallNowAndRestart, Icon: Icons.Download);
+            return new MenuEntry('U', $"Installer Remplico {updates.ReadyVersion} et redémarrer", updates.InstallNowAndRestart, Icon: Icons.Download);
         }
 
         return updates.IsInstalled
             ? new MenuEntry('U', "Rechercher une mise à jour", () => _ = updates.CheckNowAsync(), Icon: Icons.Download)
-            : new MenuEntry('U', "Mises à jour : seulement pour PasteFlow installé", () => { }, IsEnabled: false, Icon: Icons.Download);
+            : new MenuEntry('U', "Mises à jour : seulement pour Remplico installé", () => { }, IsEnabled: false, Icon: Icons.Download);
     }
 
     private static async Task ClearHistoryAsync(FillHistory history, PopupNotifier notifier)
     {
         await history.ClearAsync(CancellationToken.None);
-        notifier.Notify("Historique effacé : PasteFlow a oublié les valeurs apprises.");
+        notifier.Notify("Historique effacé : Remplico a oublié les valeurs apprises.");
     }
 }

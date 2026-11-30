@@ -10,7 +10,7 @@ namespace PasteFlow.App.Tray;
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
-    private const string ProductName = "PasteFlow";
+    private const string ProductName = "Remplico";
 
     // Windows truncates notification area tooltips beyond this length
     private const int MaxTooltipLength = 127;

@@ -44,7 +44,7 @@ internal sealed class SettingsWindow : ThemedWindow
         ArgumentNullException.ThrowIfNull(saved);
 
         _saved = saved;
-        Title = "Paramètres de PasteFlow";
+        Title = "Paramètres de Remplico";
 
         _cautious = Segment("Prudent", current.Prudence == Prudence.Cautious);
         _balanced = Segment("Équilibré", current.Prudence == Prudence.Balanced);
@@ -58,14 +58,14 @@ internal sealed class SettingsWindow : ThemedWindow
         _learn = Switch("Apprendre de mes remplissages", current.LearnFromFills);
         _readImages = Switch("Lire l'image des fenêtres qui ne donnent pas leur texte", current.ReadImages);
         _rememberScreen = Switch("Garder les textes vus récemment", current.RememberScreen);
-        _startWithWindows = Switch("Lancer PasteFlow au démarrage de Windows", current.StartWithWindows);
+        _startWithWindows = Switch("Lancer Remplico au démarrage de Windows", current.StartWithWindows);
 
         var save = Ui.ActionButton("Enregistrer", isDefault: true);
         save.Click += (_, _) => Save();
         var cancel = Ui.ActionButton("Annuler", isCancel: true);
         cancel.Click += (_, _) => Close();
 
-        var header = Ui.Header(Icons.Settings, "Paramètres", "Comment PasteFlow remplit, apprend et démarre.");
+        var header = Ui.Header(Icons.Settings, "Paramètres", "Comment Remplico remplit, apprend et démarre.");
         header.Margin = new Thickness(0, 0, 0, 4);
         var page = new StackPanel { Width = ContentWidth };
         page.Children.Add(SectionTitle("Remplissage"));
@@ -94,7 +94,7 @@ internal sealed class SettingsWindow : ThemedWindow
         reading.Children.Add(Ui.Divider(new Thickness(0, 12, 0, 12)));
         reading.Children.Add(Row("Garder les textes vus récemment", "30 minutes, en mémoire seulement, jamais sur le disque, pour les retrouver dans Ctrl+Alt+V. Jamais Bitwarden ni la navigation privée.", _rememberScreen, stacked: false));
         reading.Children.Add(Ui.Divider(new Thickness(0, 12, 0, 12)));
-        reading.Children.Add(Row("Lancer au démarrage de Windows", "PasteFlow attend dans la barre des tâches.", _startWithWindows, stacked: false));
+        reading.Children.Add(Row("Lancer au démarrage de Windows", "Remplico attend dans la barre des tâches.", _startWithWindows, stacked: false));
         page.Children.Add(Ui.Card(reading, new Thickness(16, 14, 16, 14)));
 
         page.Children.Add(SectionTitle("Raccourcis"));
@@ -102,7 +102,7 @@ internal sealed class SettingsWindow : ThemedWindow
         AddShortcut(shortcuts, "Remplir, ou coller au curseur", "Ctrl+Alt+V", isFirst: true);
         AddShortcut(shortcuts, "Annuler le dernier remplissage", "Ctrl+Alt+Z");
         AddShortcut(shortcuts, "Choisir une proposition", "Ctrl+Maj+1 à 3");
-        AddShortcut(shortcuts, "Menu de PasteFlow", "Ctrl+Alt+P");
+        AddShortcut(shortcuts, "Menu de Remplico", "Ctrl+Alt+P");
         page.Children.Add(Ui.Card(shortcuts, new Thickness(16, 10, 16, 10)));
 
         var footer = new DockPanel { Margin = new Thickness(0, 18, 0, 0) };
@@ -110,7 +110,7 @@ internal sealed class SettingsWindow : ThemedWindow
         buttons.Margin = new Thickness(0);
         DockPanel.SetDock(buttons, Dock.Right);
         footer.Children.Add(buttons);
-        var version = Ui.Line($"PasteFlow {AppUpdates.CurrentVersion}", TextRole.Hint);
+        var version = Ui.Line($"Remplico {AppUpdates.CurrentVersion}", TextRole.Hint);
         version.VerticalAlignment = VerticalAlignment.Center;
         footer.Children.Add(version);
         SetPage(header, page, footer);

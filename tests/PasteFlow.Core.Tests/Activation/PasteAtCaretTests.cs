@@ -56,7 +56,7 @@ public sealed class PasteAtCaretTests : IDisposable
 
         var text = Assert.IsType<UseReport>(Press()).Describe("0.2.29");
 
-        Assert.StartsWith("Relevé PasteFlow 0.2.29, le ", text, StringComparison.Ordinal);
+        Assert.StartsWith("Relevé Remplico 0.2.29, le ", text, StringComparison.Ordinal);
         Assert.Contains("Geste : coller au curseur", text, StringComparison.Ordinal);
         Assert.Contains("Résultat : collé « 06 12 48 30 77 » (lu dans Claude)", text, StringComparison.Ordinal);
         Assert.EndsWith($"Ce qui n'a pas marché : {Environment.NewLine}", text, StringComparison.Ordinal);

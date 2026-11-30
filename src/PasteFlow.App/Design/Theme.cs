@@ -204,7 +204,7 @@ internal static class Theme
     private static ResourceDictionary LoadControls()
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("PasteFlow.App.Design.Controls.xaml")
-            ?? throw new InvalidOperationException("Les styles de PasteFlow sont introuvables.");
+            ?? throw new InvalidOperationException("Les styles de Remplico sont introuvables.");
         return (ResourceDictionary)XamlReader.Load(stream);
     }
 

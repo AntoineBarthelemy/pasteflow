@@ -30,7 +30,7 @@ public sealed class SettingsWindowTests : IDisposable
         var window = AutomationElement.FromHandle(_host.Handle);
         Select(window, "Prudent");
         Toggle(window, "Apprendre de mes remplissages");
-        Toggle(window, "Lancer PasteFlow au démarrage de Windows");
+        Toggle(window, "Lancer Remplico au démarrage de Windows");
         Toggle(window, "Lire l'image des fenêtres");
 
         Click(window, "Enregistrer");

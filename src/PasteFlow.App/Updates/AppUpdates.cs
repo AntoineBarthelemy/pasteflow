@@ -154,7 +154,7 @@ internal sealed class AppUpdates : IDisposable
         {
             if (isAsked)
             {
-                Tell($"PasteFlow {ReadyVersion} est déjà prêt : Ctrl+Alt+P puis U pour l'installer.");
+                Tell($"Remplico {ReadyVersion} est déjà prêt : Ctrl+Alt+P puis U pour l'installer.");
             }
 
             return;
@@ -187,7 +187,7 @@ internal sealed class AppUpdates : IDisposable
             if (isAsked)
             {
                 var reason = detail.Length > 0 ? detail.Trim() : "serveur injoignable";
-                Tell($"Impossible de vérifier les mises à jour pour l'instant ({reason}). Tu as PasteFlow {CurrentVersion}. Réessaie plus tard.");
+                Tell($"Impossible de vérifier les mises à jour pour l'instant ({reason}). Tu as Remplico {CurrentVersion}. Réessaie plus tard.");
             }
         }
         finally
@@ -203,7 +203,7 @@ internal sealed class AppUpdates : IDisposable
         {
             if (isAsked)
             {
-                Tell($"PasteFlow est à jour ({CurrentVersion}).");
+                Tell($"Remplico est à jour ({CurrentVersion}).");
             }
 
             return;
@@ -211,12 +211,12 @@ internal sealed class AppUpdates : IDisposable
 
         if (isAsked)
         {
-            Tell($"PasteFlow {update.TargetFullRelease.Version} se télécharge…");
+            Tell($"Remplico {update.TargetFullRelease.Version} se télécharge…");
         }
 
         await manager.DownloadUpdatesAsync(update);
         _readyManager = manager;
         _ready = update;
-        Tell($"PasteFlow {update.TargetFullRelease.Version} est prêt : il s'installe au prochain lancement, ou tout de suite avec Ctrl+Alt+P puis U.");
+        Tell($"Remplico {update.TargetFullRelease.Version} est prêt : il s'installe au prochain lancement, ou tout de suite avec Ctrl+Alt+P puis U.");
     }
 }

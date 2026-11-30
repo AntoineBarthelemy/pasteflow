@@ -18,12 +18,12 @@ internal static class ProfileMessages
         return result switch
         {
             ProfileEditResult.Done => "C'est enregistré.",
-            ProfileEditResult.NotSaved => "C'est pris en compte, mais pas enregistré : ce sera perdu à la fermeture de PasteFlow.",
+            ProfileEditResult.NotSaved => "C'est pris en compte, mais pas enregistré : ce sera perdu à la fermeture de Remplico.",
             ProfileEditResult.AlreadyThere => "Cette info est déjà dans ta fiche.",
             ProfileEditResult.Empty => "Écris d'abord la valeur.",
             ProfileEditResult.TooLong => $"Cette valeur est trop longue ({ProfileValueRules.MaxValueLength} caractères au plus).",
             ProfileEditResult.InvalidFormat => "Cette valeur n'a pas le bon format : vérifie-la (une erreur de frappe dans un IBAN ou un n° de sécu se voit à sa clé).",
-            ProfileEditResult.PaymentCardRefused => "PasteFlow ne garde jamais de numéro de carte bancaire : laisse-le à ton navigateur ou à Bitwarden.",
+            ProfileEditResult.PaymentCardRefused => "Remplico ne garde jamais de numéro de carte bancaire : laisse-le à ton navigateur ou à Bitwarden.",
             ProfileEditResult.NotFound => "Cette info n'est plus dans ta fiche.",
             ProfileEditResult.Full => $"Ta fiche est pleine ({ProfileBook.MaxValues} infos au plus) : supprimes-en une d'abord.",
             _ => "Quelque chose s'est mal passé.",
@@ -40,7 +40,7 @@ internal static class ProfileMessages
         return status switch
         {
             ProfileArchiveStatus.WrongPassword => "Mot de passe incorrect, ou fichier modifié depuis l'export.",
-            ProfileArchiveStatus.NotAnArchive => "Ce fichier n'est pas un export de fiche PasteFlow.",
+            ProfileArchiveStatus.NotAnArchive => "Ce fichier n'est pas un export de fiche Remplico.",
             _ => "Fiche lue.",
         };
     }

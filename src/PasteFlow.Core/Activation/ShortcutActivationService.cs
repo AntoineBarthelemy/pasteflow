@@ -30,7 +30,7 @@ public sealed class ShortcutActivationService : IDisposable
 {
     private const int MaxNotifiedLength = 60;
     private const string CannotPasteMessage = "Impossible d'écrire à cet endroit.";
-    private const string SensitiveFillReason = "Remplir une info sensible de ta fiche PasteFlow (IBAN, n° de sécu…)";
+    private const string SensitiveFillReason = "Remplir une info sensible de ta fiche Remplico (IBAN, n° de sécu…)";
     private const string HiddenPassword = "••••••••";
 
     private readonly object _pressGate = new();

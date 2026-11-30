@@ -27,7 +27,7 @@ internal sealed class MenuWindow : Window
         ArgumentNullException.ThrowIfNull(entries);
 
         _entries = entries;
-        Title = "Menu PasteFlow";
+        Title = "Menu Remplico";
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStyle = WindowStyle.None;
@@ -43,7 +43,7 @@ internal sealed class MenuWindow : Window
         hint.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(hint, Dock.Right);
         header.Children.Add(hint);
-        header.Children.Add(Ui.Line("PasteFlow", TextRole.Heading));
+        header.Children.Add(Ui.Line("Remplico", TextRole.Heading));
 
         var list = new StackPanel { MinWidth = 380 };
         foreach (var entry in entries)

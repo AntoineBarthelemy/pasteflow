@@ -52,7 +52,7 @@ internal sealed class ProfileWindow : ThemedWindow
         _book = book;
         _gate = gate;
         _prompts = createPrompts(this);
-        Title = "Ma fiche PasteFlow";
+        Title = "Ma fiche Remplico";
 
         _list = new ListBox { Height = 250 };
         AutomationProperties.SetName(_list, "Infos de ma fiche");
@@ -93,7 +93,7 @@ internal sealed class ProfileWindow : ThemedWindow
         var header = Ui.Header(
             Icons.Person,
             "Ma fiche",
-            "Les infos que PasteFlow peut écrire pour toi, chiffrées sur ce PC. Les infos sensibles ne s'affichent en entier qu'avec Windows Hello.");
+            "Les infos que Remplico peut écrire pour toi, chiffrées sur ce PC. Les infos sensibles ne s'affichent en entier qu'avec Windows Hello.");
         var page = new StackPanel { Width = ContentWidth };
 
         // The list, with a sentence in its middle while it is empty
@@ -364,7 +364,7 @@ internal sealed class ProfileWindow : ThemedWindow
             return;
         }
 
-        var presence = await _gate.OpenAsync("Afficher une info sensible de ta fiche PasteFlow", CancellationToken.None);
+        var presence = await _gate.OpenAsync("Afficher une info sensible de ta fiche Remplico", CancellationToken.None);
         if (presence != PresenceResult.Verified)
         {
             _status.Text = ProfileMessages.For(presence);
@@ -390,7 +390,7 @@ internal sealed class ProfileWindow : ThemedWindow
 
         if (values.Any(value => value.IsSensitive))
         {
-            var presence = await _gate.OpenAsync("Exporter ta fiche PasteFlow, avec ses infos sensibles", CancellationToken.None);
+            var presence = await _gate.OpenAsync("Exporter ta fiche Remplico, avec ses infos sensibles", CancellationToken.None);
             if (presence != PresenceResult.Verified)
             {
                 _status.Text = ProfileMessages.For(presence);

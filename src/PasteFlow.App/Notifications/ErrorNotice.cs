@@ -32,7 +32,7 @@ internal static class ErrorNotice
         grid.Children.Add(mark);
 
         var texts = new StackPanel();
-        var message = Ui.Text("Erreur inattendue, PasteFlow continue. Le détail est gardé dans le journal des erreurs.", TextRole.Body);
+        var message = Ui.Text("Erreur inattendue, Remplico continue. Le détail est gardé dans le journal des erreurs.", TextRole.Body);
         texts.Children.Add(message);
 
         // Quiet buttons, aligned with the text: their own margin is taken back on the left

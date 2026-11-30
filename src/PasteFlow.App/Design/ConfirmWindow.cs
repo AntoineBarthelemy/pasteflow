@@ -24,7 +24,7 @@ internal sealed class ConfirmWindow : ThemedWindow
     /// <param name="isDestructive">Whether the action erases something, which makes its button red.</param>
     internal ConfirmWindow(string glyph, string question, string details, string confirm, string refuse, bool isDestructive)
     {
-        Title = "PasteFlow";
+        Title = "Remplico";
         Topmost = true;
 
         var yes = Ui.ActionButton(confirm);

@@ -61,7 +61,7 @@ public sealed class LoginFiller
     /// <summary>
     /// Gets the sentence that tells the vault is locked.
     /// </summary>
-    public static string LockedNote { get; } = "Page de connexion : Bitwarden est verrouillé dans PasteFlow. Déverrouille-le (Ctrl+Alt+P puis B), puis refais le raccourci.";
+    public static string LockedNote { get; } = "Page de connexion : Bitwarden est verrouillé dans Remplico. Déverrouille-le (Ctrl+Alt+P puis B), puis refais le raccourci.";
 
     /// <summary>
     /// Gets a value indicating whether the last form was a sign-in form left to the password manager that it could not
@@ -91,7 +91,7 @@ public sealed class LoginFiller
         }
 
         return BrowserPrograms.Contains(page.Program)
-            ? "Page de connexion : PasteFlow n'a pas pu lire l'adresse de la page, il ne sait pas quel compte Bitwarden proposer."
+            ? "Page de connexion : Remplico n'a pas pu lire l'adresse de la page, il ne sait pas quel compte Bitwarden proposer."
             : "Page de connexion : aucun compte Bitwarden ne porte le nom de ce programme.";
     }
 

@@ -72,7 +72,7 @@ public sealed record UseReport
 
         var text = new StringBuilder();
         var culture = CultureInfo.GetCultureInfo("fr-FR");
-        _ = text.AppendLine(culture, $"Relevé PasteFlow {version}, le {At.ToLocalTime().ToString("dd/MM/yyyy 'à' HH:mm", culture)}");
+        _ = text.AppendLine(culture, $"Relevé Remplico {version}, le {At.ToLocalTime().ToString("dd/MM/yyyy 'à' HH:mm", culture)}");
         _ = text.AppendLine(culture, $"Geste : {Gesture}");
         _ = text.AppendLine(culture, $"Logiciel : {Or(Window.Program)}");
         _ = text.AppendLine(culture, $"Fenêtre : {Or(Window.Title)}{(Window.Site.Length > 0 ? $" ({Window.Site})" : string.Empty)}");

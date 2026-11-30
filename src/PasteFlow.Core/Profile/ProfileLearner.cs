@@ -31,7 +31,7 @@ public sealed class ProfileLearner : IDisposable
     /// </summary>
     public const int MaxPending = 200;
 
-    private const string AddSensitiveReason = "Ajouter une info sensible à ta fiche PasteFlow";
+    private const string AddSensitiveReason = "Ajouter une info sensible à ta fiche Remplico";
 
     private readonly ProfileBook _book;
     private readonly IProfileStore _pendingStore;

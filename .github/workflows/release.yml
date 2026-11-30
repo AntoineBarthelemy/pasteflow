@@ -81,7 +81,7 @@ jobs:
         run: vpk download github --repoUrl ${{ env.RELEASES_REPOSITORY }} --token ${{ env.RELEASES_TOKEN }}
 
       - name: Build the installer
-        run: vpk pack --packId PasteFlow.App --packVersion ${{ env.VERSION }} --packDir publish --mainExe PasteFlow.App.exe --packTitle PasteFlow --packAuthors "Antoine Barthélémy" --icon src/PasteFlow.App/Assets/PasteFlow.ico
+        run: vpk pack --packId PasteFlow.App --packVersion ${{ env.VERSION }} --packDir publish --mainExe PasteFlow.App.exe --packTitle Remplico --packAuthors "Antoine Barthélémy" --icon src/PasteFlow.App/Assets/PasteFlow.ico
 
       - name: Keep the files of the version
         uses: actions/upload-artifact@v7
@@ -92,4 +92,4 @@ jobs:
 
       - name: Publish the version
         if: env.RELEASES_TOKEN != ''
-        run: vpk upload github --repoUrl ${{ env.RELEASES_REPOSITORY }} --publish --releaseName "PasteFlow ${{ env.VERSION }}" --tag v${{ env.VERSION }} --token ${{ env.RELEASES_TOKEN }}
+        run: vpk upload github --repoUrl ${{ env.RELEASES_REPOSITORY }} --publish --releaseName "Remplico ${{ env.VERSION }}" --tag v${{ env.VERSION }} --token ${{ env.RELEASES_TOKEN }}

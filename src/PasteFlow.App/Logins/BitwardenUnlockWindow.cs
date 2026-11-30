@@ -67,7 +67,7 @@ internal sealed class BitwardenUnlockWindow : ThemedWindow
         panel.Children.Add(Ui.Header(
             Icons.Lock,
             "Bitwarden",
-            "Pour remplir tes pages de connexion. Ton mot de passe maître va directement à Bitwarden, PasteFlow ne le garde pas. Windows Hello te sera demandé avant chaque mot de passe, une fois par demi-heure."));
+            "Pour remplir tes pages de connexion. Ton mot de passe maître va directement à Bitwarden, Remplico ne le garde pas. Windows Hello te sera demandé avant chaque mot de passe, une fois par demi-heure."));
         panel.Children.Add(label);
         panel.Children.Add(passwordRow);
         panel.Children.Add(_error);

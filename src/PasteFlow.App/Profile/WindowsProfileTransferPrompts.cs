@@ -9,7 +9,7 @@ namespace PasteFlow.App.Profile;
 /// </summary>
 internal sealed class WindowsProfileTransferPrompts : IProfileTransferPrompts
 {
-    private const string Filter = "Export de fiche PasteFlow (*" + ProfileArchive.FileExtension + ")|*" + ProfileArchive.FileExtension;
+    private const string Filter = "Export de fiche Remplico (*" + ProfileArchive.FileExtension + ")|*" + ProfileArchive.FileExtension;
 
     private readonly Window _owner;
 
