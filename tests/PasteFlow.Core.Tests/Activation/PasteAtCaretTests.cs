@@ -49,6 +49,31 @@ public sealed class PasteAtCaretTests : IDisposable
     }
 
     [Fact]
+    public void Press_WhenAValueIsPasted_KeepsAReportOfItForTheMenu()
+    {
+        _windows = new[] { new WindowText { Title = "Claude", Rank = 1, Text = "Léa Martin\n06 12 48 30 77" } };
+        _caret.Caret = Caret("Tu peux l'appeler, son téléphone : ");
+
+        var text = Assert.IsType<UseReport>(Press()).Describe("0.2.29");
+
+        Assert.StartsWith("Relevé PasteFlow 0.2.29, le ", text, StringComparison.Ordinal);
+        Assert.Contains("Geste : coller au curseur", text, StringComparison.Ordinal);
+        Assert.Contains("Résultat : collé « 06 12 48 30 77 » (lu dans Claude)", text, StringComparison.Ordinal);
+        Assert.EndsWith($"Ce qui n'a pas marché : {Environment.NewLine}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Press_WhenTheListIsClosedWithoutChoice_ReportsIt()
+    {
+        _caret.Caret = Caret("Tiens : ");
+
+        var use = Assert.IsType<UseReport>(Press());
+
+        Assert.Equal("choisir dans la liste au curseur", use.Gesture);
+        Assert.Equal("liste fermée sans choix", use.Outcome);
+    }
+
+    [Fact]
     public void Press_WhenNothingIsSure_OffersTheLikelyValuesClosestFirst()
     {
         _caret.Caret = Caret("Tiens : ");
@@ -208,7 +233,7 @@ public sealed class PasteAtCaretTests : IDisposable
         return new CaretContext { IsEditable = true, FocusedFieldId = "message", FieldLabel = "Message", TextBefore = textBefore };
     }
 
-    private void Press()
+    private UseReport? Press()
     {
         var reader = new FakeWindowTextReader { Windows = _windows };
         using var service = new ShortcutActivationService(
@@ -228,5 +253,6 @@ public sealed class PasteAtCaretTests : IDisposable
         service.Start(Hotkey.Default);
 
         _listener.SimulatePress();
+        return service.LastUse;
     }
 }

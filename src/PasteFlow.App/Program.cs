@@ -286,6 +286,21 @@ internal static class Program
         using var updates = new AppUpdates(notifier);
 
         MenuWindow? menuWindow = null;
+
+        // What the last press did, put in the clipboard for the user to paste in a message: nothing is sent (29/11/2026)
+        async Task ReportLastUseAsync()
+        {
+            if (activation.LastUse is not { } use)
+            {
+                notifier.Notify("Rien à signaler : fais d'abord Ctrl+Alt+V, puis Ctrl+Alt+P et S.");
+                return;
+            }
+
+            notifier.Notify(await clipboard.CopyAsync(use.Describe(AppUpdates.CurrentVersion), isSensitive: true, CancellationToken.None)
+                ? "Relevé du dernier collage copié : colle-le (Ctrl+V) dans ton message et complète la dernière ligne."
+                : "Le relevé n'a pas pu être copié : réessaie dans un instant.");
+        }
+
         void ClearScreenMemory()
         {
             screenMemory.Clear();
@@ -305,6 +320,7 @@ internal static class Program
                 new('F', "Ma fiche…", OpenProfile, Icon: Icons.Person),
                 new('A', "Annuler le dernier ajout à ma fiche", () => _ = UndoLastLearnedAsync(), learningPrompts.CanUndoLast, Icons.Undo),
                 new('B', bitwarden.IsUnlocked ? "Verrouiller Bitwarden" : "Déverrouiller Bitwarden…", OpenBitwardenUnlock, Icon: bitwarden.IsUnlocked ? Icons.Lock : Icons.Unlock),
+                new('S', "Signaler le dernier collage (copie un relevé)", () => _ = ReportLastUseAsync(), Icon: Icons.Paste),
                 new('P', "Paramètres…", OpenSettings, Icon: Icons.Settings),
                 new('H', "Effacer l'historique…", ClearHistoryAfterAsking, Icon: Icons.History),
                 new('M', "Effacer la mémoire de l'écran", ClearScreenMemory, Icon: Icons.Delete),

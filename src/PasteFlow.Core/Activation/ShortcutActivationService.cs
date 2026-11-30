@@ -117,6 +117,12 @@ public sealed class ShortcutActivationService : IDisposable
     public Hotkey? UndoHotkey { get; set; }
 
     /// <summary>
+    /// Gets what the last press of the shortcut did, kept in memory only for the user to report it, or
+    /// <see langword="null"/> before the first press.
+    /// </summary>
+    public UseReport? LastUse { get; private set; }
+
+    /// <summary>
     /// Gets or sets how sure a value must be to fill a field without asking; balanced by default.
     /// </summary>
     public MatchingOptions Options { get; set; } = MatchingOptions.Balanced;
@@ -325,6 +331,8 @@ public sealed class ShortcutActivationService : IDisposable
             return;
         }
 
+        LastUse = new UseReport { At = TimeProvider.GetUtcNow(), Gesture = "remplir un formulaire", Window = CurrentPage(), Fill = report };
+
         // An empty list also removes the frames of a previous fill
         _highlighter.Highlight(report.FieldsToCheck);
         _notifier.NotifyFill(report);
@@ -332,7 +340,7 @@ public sealed class ShortcutActivationService : IDisposable
         // The field of the cursor, left empty with nothing to propose: the user chooses any passage of the windows
         if (pickField is not null)
         {
-            await PickAtCaretAsync(pickField, candidates, CancellationToken.None);
+            await PickAtCaretAsync(pickField, candidates, CancellationToken.None, isAfterFill: true);
         }
     }
 
@@ -616,6 +624,15 @@ public sealed class ShortcutActivationService : IDisposable
             }
 
             _notifier.Notify(isPasted ? $"Collé : {FillReport.Shorten(value, MaxNotifiedLength)} ({sure.SourceName})" : CannotPasteMessage);
+            LastUse = new UseReport
+            {
+                At = TimeProvider.GetUtcNow(),
+                Gesture = "coller au curseur",
+                Window = CurrentPage(),
+                Pasted = isPasted ? value : string.Empty,
+                PastedFrom = isPasted ? sure.SourceName : string.Empty,
+                Outcome = isPasted ? string.Empty : "pas pu coller",
+            };
             return true;
         }
 
@@ -629,8 +646,9 @@ public sealed class ShortcutActivationService : IDisposable
     /// <param name="field">The field the cursor is in, or the cursor described as a field.</param>
     /// <param name="candidates">The values found, examples set aside.</param>
     /// <param name="cancellationToken">A token to cancel the paste.</param>
+    /// <param name="isAfterFill">Whether the list opens after the fill of a form, whose report it completes.</param>
     /// <returns>A task completed once the user chose or closed the list.</returns>
-    private async Task PickAtCaretAsync(FormField field, List<Candidate> candidates, CancellationToken cancellationToken)
+    private async Task PickAtCaretAsync(FormField field, List<Candidate> candidates, CancellationToken cancellationToken, bool isAfterFill = false)
     {
         if (Picker is null || Inserter is null)
         {
@@ -657,21 +675,27 @@ public sealed class ShortcutActivationService : IDisposable
             Finder = new PassageFinder(WithProfile(windows, profileCandidates), screenCandidates.Concat(profileCandidates).ToList()),
             Links = screenCandidates.Where(candidate => candidate.IsLinkAddress).ToList(),
         };
+        var use = isAfterFill && LastUse is { } fill
+            ? fill
+            : new UseReport { At = TimeProvider.GetUtcNow(), Gesture = "choisir dans la liste au curseur", Window = CurrentPage() };
         var chosen = await Picker.PickAsync(request, cancellationToken);
         if (chosen is null)
         {
+            LastUse = use with { Outcome = "liste fermée sans choix" };
             return;
         }
 
         if (!await Inserter.InsertAsync(chosen, cancellationToken))
         {
             _notifier.Notify(CannotPasteMessage);
+            LastUse = use with { Outcome = "pas pu coller" };
             return;
         }
 
         // An IBAN read on screen is as sensitive as the one of the profile: its format tells, wherever it comes from
         var isSensitive = SensitiveFormats.IsSensitiveValue(chosen) || profileCandidates.Concat(screenCandidates)
             .Any(candidate => candidate.IsSensitive && string.Equals(candidate.Value, chosen, StringComparison.Ordinal));
+        LastUse = use with { Pasted = chosen, PastedFrom = "choisi dans la liste", Outcome = string.Empty };
         await CopyToClipboardAsync(chosen, isSensitive, cancellationToken);
     }
 
