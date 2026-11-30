@@ -25,6 +25,15 @@ public static partial class ChoiceMatcher
 
     private static readonly HashSet<string> YesWords = new(StringComparer.Ordinal) { "OUI", "YES", "X", "VRAI", "TRUE" };
 
+    private static readonly HashSet<string> HourWords = new(StringComparer.Ordinal) { "HORAIRE", "HORAIRES", "HEURE", "HEURES" };
+
+    private static readonly HashSet<string> FillerWords = new(StringComparer.Ordinal)
+    {
+        "A", "AU", "AUX", "DE", "DES", "DU", "LES", "FIXE", "FIXES", "FIXEE", "FIXEES", "PRECISES",
+    };
+
+    private static readonly string[] NegationWords = { "NON", "PAS", "INTERDIT", "INTERDITE", "INTERDITES", "AUCUNE", "SANS" };
+
     private static readonly Dictionary<char, HashSet<string>> OptionsOfSex = new()
     {
         ['F'] = new(StringComparer.Ordinal) { "FEMININ", "FEMME", "F", "MADAME", "MME", "FEMALE", "WOMAN" },
@@ -71,7 +80,7 @@ public static partial class ChoiceMatcher
             };
         }
 
-        return field.Options.Count > 0 ? MatchOption(field, related) : MatchUnknownOption(field, clues, related);
+        return field.Options.Count > 0 ? MatchOption(field, related, candidates) : MatchUnknownOption(field, clues, related);
     }
 
     // A closed list of a web page does not show its options until opened: the only recognized value of the kind the
@@ -121,7 +130,7 @@ public static partial class ChoiceMatcher
         };
     }
 
-    private static FieldMatch MatchOption(FormField field, List<Candidate> related)
+    private static FieldMatch MatchOption(FormField field, List<Candidate> related, IReadOnlyList<Candidate> candidates)
     {
         var found = new List<(string Option, Candidate Candidate)>();
         foreach (var option in field.Options.Where(option => ReferenceText.Normalize(option).Length > 0))
@@ -136,7 +145,7 @@ public static partial class ChoiceMatcher
 
         if (found.Count == 0)
         {
-            return new FieldMatch { Field = field, Reason = MatchReasons.NothingFound };
+            return MatchOptionByHours(field, candidates) ?? new FieldMatch { Field = field, Reason = MatchReasons.NothingFound };
         }
 
         var suggestions = found.Select(item => item.Candidate with { Value = item.Option, Kind = CandidateKind.Text }).ToList();
@@ -149,6 +158,56 @@ public static partial class ChoiceMatcher
             Suggestions = suggestions,
             Reason = found.Count == 1 ? string.Empty : MatchReasons.Hesitation(suggestions[0], suggestions[1]),
         };
+    }
+
+    // « Sorties » with « Interdites », « Autorisées à horaires fixes » and « Libres », next to « Sorties autorisées, avec
+    // présence au domicile de 9 h à 11 h » : a sentence that opens with the name of the field and writes a range of hours
+    // takes the only option about hours, when it holds the other words of that option and says no other option nor a no
+    private static FieldMatch? MatchOptionByHours(FormField field, IReadOnlyList<Candidate> candidates)
+    {
+        var name = ReferenceText.Normalize(field.Label);
+        var aboutHours = field.Options
+            .Where(option => ReferenceText.Normalize(option).Split(' ').Any(HourWords.Contains))
+            .ToList();
+        if (name.Length == 0 || aboutHours.Count != 1)
+        {
+            return null;
+        }
+
+        var otherWords = ReferenceText.Normalize(aboutHours[0])
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(word => !HourWords.Contains(word) && !FillerWords.Contains(word))
+            .ToList();
+        var others = field.Options
+            .Where(option => option != aboutHours[0])
+            .Select(option => $" {ReferenceText.Normalize(option)} ")
+            .Where(option => option.Trim().Length > 0)
+            .ToList();
+        var sentence = candidates.FirstOrDefault(candidate =>
+        {
+            if (candidate.IsFromHistory || candidate.IsFromProfile || candidate.IsLinkAddress || candidate.Kind != CandidateKind.Text
+                || !HourRangeRegex().IsMatch(candidate.Value))
+            {
+                return false;
+            }
+
+            var words = $" {ReferenceText.Normalize(candidate.Value)} ";
+            return words.StartsWith($" {name} ", StringComparison.Ordinal)
+                && otherWords.All(word => words.Contains($" {word} ", StringComparison.Ordinal))
+                && !others.Any(option => words.Contains(option, StringComparison.Ordinal))
+                && !NegationWords.Any(word => words.Contains($" {word} ", StringComparison.Ordinal));
+        });
+
+        return sentence is null
+            ? null
+            : new FieldMatch
+            {
+                Field = field,
+                Candidate = sentence with { Value = aboutHours[0], Kind = CandidateKind.Text },
+                Score = 1,
+                IsConfident = true,
+                Suggestions = new List<Candidate>(),
+            };
     }
 
     // The sex said by every title on screen, or nothing when there is none or when they disagree
@@ -180,6 +239,9 @@ public static partial class ChoiceMatcher
 
     [GeneratedRegex(@"\b(?:(?<female>Mme|Madame|Mlle|Mademoiselle)|(?:M\.|Monsieur|Mr\.?))\s+\p{Lu}", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex TitleRegex();
+
+    [GeneratedRegex(@"\b(?:\d{1,2}\s?h(?:\s?\d{2})?|\d{1,2}:\d{2})\s*(?:à|a|-|–)\s*(?:\d{1,2}\s?h|\d{1,2}:\d{2})", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 1000)]
+    private static partial Regex HourRangeRegex();
 
     [GeneratedRegex(@"^\p{Lu}{2,6}(?=$|[\s,;.])", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex OpeningAcronymRegex();

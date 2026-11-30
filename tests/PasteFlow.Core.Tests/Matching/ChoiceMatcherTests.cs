@@ -117,6 +117,47 @@ public sealed class ChoiceMatcherTests
         Assert.Equal("CDD", match.Candidate?.Value);
     }
 
+    [Theory]
+    [InlineData("Sorties autorisées, avec présence au domicile de 9 h à 11 h et de 14 h à 16 h.")]
+    [InlineData("Sorties autorisées de 9h-11h et de 14h-16h")]
+    [InlineData("Sorties : autorisées sauf de 09:00 à 11:00")]
+    public void Match_SentenceThatOpensWithTheFieldAndWritesHours_TakesTheOptionAboutHours(string sentence)
+    {
+        var field = Choice("Sorties", "Interdites", "Autorisées à horaires fixes", "Libres");
+
+        var match = ChoiceMatcher.Match(field, new[] { Candidate(sentence, string.Empty) });
+
+        Assert.True(match.IsConfident);
+        Assert.Equal("Autorisées à horaires fixes", match.Candidate?.Value);
+    }
+
+    [Theory]
+    [InlineData("Sorties autorisées.")]
+    [InlineData("Sorties non autorisées, présence au domicile de 9 h à 11 h.")]
+    [InlineData("Sorties libres, sauf de 9 h à 11 h.")]
+    [InlineData("Arrêt avec présence au domicile de 9 h à 11 h, sorties autorisées.")]
+    public void Match_SentenceWithoutHoursOrWithAnotherOption_DoesNotTakeTheOptionAboutHours(string sentence)
+    {
+        var field = Choice("Sorties", "Interdites", "Autorisées à horaires fixes", "Libres");
+
+        var match = ChoiceMatcher.Match(field, new[] { Candidate(sentence, string.Empty) });
+
+        Assert.NotEqual("Autorisées à horaires fixes", match.Candidate?.Value);
+    }
+
+    [Theory]
+    [InlineData("Type de contrat", "CDI", "CDD", "Temps partiel à horaires fixes")]
+    [InlineData("Livraison", "Domicile", "Retrait à heure fixe")]
+    [InlineData("Sorties", "Oui", "Non")]
+    public void Match_SentenceAboutSortiesWithHours_ChoosesNothingInAnotherField(string label, params string[] options)
+    {
+        var field = Choice(label, options);
+
+        var match = ChoiceMatcher.Match(field, new[] { Candidate("Sorties autorisées, avec présence au domicile de 9 h à 11 h et de 14 h à 16 h.", string.Empty) });
+
+        Assert.Null(match.Candidate);
+    }
+
     private static FormField Choice(string label, params string[] options)
     {
         return new FormField { Id = "choice", Label = label, Kind = FieldKind.Choice, HasValue = false, Options = options };

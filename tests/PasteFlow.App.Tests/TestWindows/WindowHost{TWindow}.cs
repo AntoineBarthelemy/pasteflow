@@ -13,7 +13,8 @@ namespace PasteFlow.App.Tests.TestWindows;
 internal sealed class WindowHost<TWindow> : IDisposable
     where TWindow : Window
 {
-    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(10);
+    // A loaded machine can take more than 10 seconds to start a WPF thread: the start fails only after 30 seconds
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _started = new();
