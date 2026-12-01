@@ -23,6 +23,9 @@ public sealed partial class PassageFinder
     public const int MaxResults = 5;
 
     private const int MaxBlocks = 5000;
+    private const int MinTolerantLength = 4;
+    private const int MaxShortLineLength = 40;
+    private const int MaxShortLineWords = 4;
     private const int RegexTimeoutMilliseconds = 1000;
 
     private static readonly char[] LineBreaks = { '\r', '\n' };
@@ -188,20 +191,25 @@ public sealed partial class PassageFinder
                     continue;
                 }
 
-                var passage = cut switch
-                {
-                    PassageCut.List => ListAround(blockIndex) ?? Cut(block, index, index + folded.Length, PassageCut.Line),
-                    PassageCut.Page => PageAround(blockIndex),
-                    _ => Cut(block, index, index + folded.Length, cut),
-                };
-                if (passage.Text.Length > 0 && !passages.Exists(found => string.Equals(found.Text, passage.Text, StringComparison.Ordinal)))
-                {
-                    passages.Add(passage);
-                }
-
-                if (passages.Count == MaxResults)
+                if (AddMatch(passages, blockIndex, index, index + folded.Length, cut))
                 {
                     return passages;
+                }
+            }
+        }
+
+        // Nothing typed exactly: a slip of one letter in a long word ("chantié pa") still finds "Chantier Payé", after the exact matches
+        var typedWords = Words(folded);
+        if (typedWords.Exists(word => word.Text.Length >= MinTolerantLength))
+        {
+            for (var blockIndex = 0; blockIndex < _blocks.Count; blockIndex++)
+            {
+                foreach (var (start, end) in TolerantMatches(Words(_blocks[blockIndex].Folded), typedWords))
+                {
+                    if (AddMatch(passages, blockIndex, start, end, cut))
+                    {
+                        return passages;
+                    }
                 }
             }
         }
@@ -260,6 +268,130 @@ public sealed partial class PassageFinder
 
         var decomposed = ReferenceText.NormalizeUnicode(character.ToString(), NormalizationForm.FormD);
         return char.ToLowerInvariant(decomposed[0]);
+    }
+
+    // The words of a folded text, letters and digits only, with where each one starts and ends
+    private static List<Word> Words(string folded)
+    {
+        var words = new List<Word>();
+        var index = 0;
+        while (index < folded.Length)
+        {
+            if (!IsWordCharacter(folded[index]))
+            {
+                index++;
+                continue;
+            }
+
+            var start = index;
+            while (index < folded.Length && IsWordCharacter(folded[index]))
+            {
+                index++;
+            }
+
+            words.Add(new Word(folded[start..index], start, index));
+        }
+
+        return words;
+    }
+
+    // Where the typed words follow one another in a line, each one with at most one letter wrong when it is long, the last one only begun
+    private static IEnumerable<(int Start, int End)> TolerantMatches(List<Word> lineWords, List<Word> typedWords)
+    {
+        var count = typedWords.Count;
+        for (var first = 0; first + count <= lineWords.Count; first++)
+        {
+            var matches = true;
+            for (var offset = 0; offset < count && matches; offset++)
+            {
+                var word = lineWords[first + offset].Text;
+                var typed = typedWords[offset].Text;
+                matches = offset == count - 1 ? IsBegunAlmost(word, typed) : IsAlmost(word, typed);
+            }
+
+            if (matches)
+            {
+                yield return (lineWords[first].Start, lineWords[first + count - 1].End);
+            }
+        }
+    }
+
+    private static bool IsAlmost(string word, string typed)
+    {
+        return string.Equals(word, typed, StringComparison.Ordinal)
+            || (typed.Length >= MinTolerantLength && Math.Abs(word.Length - typed.Length) <= 1 && Distance(word, typed) <= 1);
+    }
+
+    private static bool IsBegunAlmost(string word, string typed)
+    {
+        if (word.StartsWith(typed, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (typed.Length < MinTolerantLength)
+        {
+            return false;
+        }
+
+        for (var length = typed.Length - 1; length <= Math.Min(typed.Length + 1, word.Length); length++)
+        {
+            if (Distance(word[..length], typed) <= 1)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Letters to add, remove, change or swap to go from one word to the other
+    private static int Distance(string first, string second)
+    {
+        var distances = new int[first.Length + 1, second.Length + 1];
+        for (var row = 0; row <= first.Length; row++)
+        {
+            distances[row, 0] = row;
+        }
+
+        for (var column = 0; column <= second.Length; column++)
+        {
+            distances[0, column] = column;
+        }
+
+        for (var row = 1; row <= first.Length; row++)
+        {
+            for (var column = 1; column <= second.Length; column++)
+            {
+                var cost = first[row - 1] == second[column - 1] ? 0 : 1;
+                var best = Math.Min(Math.Min(distances[row - 1, column] + 1, distances[row, column - 1] + 1), distances[row - 1, column - 1] + cost);
+                if (row > 1 && column > 1 && first[row - 1] == second[column - 2] && first[row - 2] == second[column - 1])
+                {
+                    best = Math.Min(best, distances[row - 2, column - 2] + 1);
+                }
+
+                distances[row, column] = best;
+            }
+        }
+
+        return distances[first.Length, second.Length];
+    }
+
+    // A short line on its own, such as a name quoted alone or a title, which is one value rather than separate words
+    private static bool IsShortLine(Block block)
+    {
+        return block.Text.Length <= MaxShortLineLength
+            && Words(block.Folded).Count <= MaxShortLineWords
+            && block.Text.IndexOf(':', StringComparison.Ordinal) < 0
+            && !Enumerable.Range(0, block.Text.Length - 1).Any(position => IsSentenceEnd(block.Text, position));
+    }
+
+    private static void Add(List<Passage> passages, Passage passage)
+    {
+        if (passages.Count < MaxResults && passage.Text.Length > 0 && !passages.Exists(found => string.Equals(found.Text, passage.Text, StringComparison.Ordinal)))
+        {
+            passages.Add(passage);
+        }
     }
 
     private static string[] Lines(string text)
@@ -465,6 +597,27 @@ public sealed partial class PassageFinder
             End = text.Length,
         };
     }
+
+    // Adds the passage around a match, then the whole short line it starts when cutting at words; true once the list is full
+    private bool AddMatch(List<Passage> passages, int blockIndex, int start, int end, PassageCut cut)
+    {
+        var block = _blocks[blockIndex];
+        var passage = cut switch
+        {
+            PassageCut.List => ListAround(blockIndex) ?? Cut(block, start, end, PassageCut.Line),
+            PassageCut.Page => PageAround(blockIndex),
+            _ => Cut(block, start, end, cut),
+        };
+        Add(passages, passage);
+        if (cut == PassageCut.Words && start == 0 && IsShortLine(block))
+        {
+            Add(passages, Cut(block, start, end, PassageCut.Line));
+        }
+
+        return passages.Count >= MaxResults;
+    }
+
+    private sealed record Word(string Text, int Start, int End);
 
     private sealed record Block(string Text, string Folded, string SourceName, int SourceRank, List<(int Start, int End)> Values);
 }

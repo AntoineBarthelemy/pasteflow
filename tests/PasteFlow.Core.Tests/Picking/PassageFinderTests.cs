@@ -232,6 +232,61 @@ public sealed class PassageFinderTests
         Assert.Equal("Rendez-vous avec Hugo", finder.Find("rendez-vous avec h", PassageCut.Words)[0].Text);
     }
 
+    [Theory]
+    [InlineData("Chant")]
+    [InlineData("chantier pa")]
+    [InlineData("Chantié pa")]
+    [InlineData("chantier paye")]
+    public void Find_OffersAShortLineAloneWholeEvenWithASlip(string query)
+    {
+        // Antoine's case of 01/12: the name of a Facebook page quoted alone on its line, under a recipe
+        var finder = new PassageFinder(new[] { Window("Claude", 1, "Nom de la Page : copie-colle\nChantier Payé\nCatégorie : tape « Conseil »") }, Values);
+
+        Assert.Contains("Chantier Payé", finder.Find(query, PassageCut.Words).Select(passage => passage.Text));
+    }
+
+    [Fact]
+    public void Find_PutsExactMatchesBeforeSlips()
+    {
+        var finder = new PassageFinder(new[] { Window("Claude", 1, "Le chantier de Reims avance.\nUn chantier payé comptant.") }, Values);
+
+        var found = finder.Find("chantier pa", PassageCut.Words).Select(passage => passage.Text).ToList();
+
+        Assert.Equal("chantier payé", found[0]);
+        Assert.DoesNotContain("chantier de", found);
+    }
+
+    [Theory]
+    [InlineData("chanteir pa", "Chantier Payé")]
+    [InlineData("chantir pa", "Chantier Payé")]
+    [InlineData("chantier pqy", null)]
+    [InlineData("chqntier pa", "Chantier Payé")]
+    [InlineData("chanxxer pa", null)]
+    [InlineData("cha pa", null)]
+    public void Find_ToleratesOneLetterWrongInALongWordOnly(string query, string? expected)
+    {
+        var finder = new PassageFinder(new[] { Window("Claude", 1, "Merci pour le Chantier Payé de mars") }, Values);
+
+        var found = finder.Find(query, PassageCut.Words).Select(passage => passage.Text).ToList();
+
+        if (expected is null)
+        {
+            Assert.Empty(found);
+        }
+        else
+        {
+            Assert.Equal(expected, Assert.Single(found));
+        }
+    }
+
+    [Fact]
+    public void Find_DoesNotTakeALabelLineWhole()
+    {
+        var finder = new PassageFinder(new[] { Window("Claude", 1, "Nom : Martin") }, Values);
+
+        Assert.Equal(new[] { "Nom" }, finder.Find("no", PassageCut.Words).Select(passage => passage.Text));
+    }
+
     private static Candidate Value(string value, CandidateKind kind)
     {
         return new Candidate { Value = value, Kind = kind, SourceName = "Claude", SourceRank = 1 };
