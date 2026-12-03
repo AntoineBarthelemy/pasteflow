@@ -371,6 +371,34 @@ public sealed class TextSegmenterTests
         Assert.Contains(Piece("France", CandidateKind.Country, "Pays"), pieces);
     }
 
+    [Theory]
+    [InlineData("7. Nom de la Page : copie-colle\nAtelier Verbois")]
+    [InlineData("Nom de la Page : à copier\nAtelier Verbois")]
+    [InlineData("- Nom de la Page : copier-coller ci-dessous\nAtelier Verbois")]
+    public void Segment_ValueBelowACopyInstruction_HasTheLabelOfTheInstruction(string text)
+    {
+        var pieces = TextSegmenter.Segment(text);
+
+        Assert.Contains(Piece("Atelier Verbois", CandidateKind.Text, "Nom de la Page"), pieces);
+        Assert.DoesNotContain(pieces, piece => piece.Value.Contains("cop", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Segment_NumberedLineOfALabel_KeepsItsLabel()
+    {
+        var pieces = TextSegmenter.Segment("3) Référence : CMD-4471");
+
+        Assert.Contains(Piece("CMD-4471", CandidateKind.Reference, "Référence"), pieces);
+    }
+
+    [Fact]
+    public void Segment_ValueThatOnlyMentionsCopying_StaysAValue()
+    {
+        var pieces = TextSegmenter.Segment("Objet : copie de la facture F-2026-0312");
+
+        Assert.Contains(pieces, piece => piece.Label == "Objet" && piece.Value == "copie de la facture F-2026-0312");
+    }
+
     [Fact]
     public void Segment_WithEmptyText_ReturnsNothing()
     {

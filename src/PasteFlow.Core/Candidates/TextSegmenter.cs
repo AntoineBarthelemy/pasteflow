@@ -86,11 +86,19 @@ public static partial class TextSegmenter
 
         var pieces = new List<TextPiece>();
         var pendingLabel = string.Empty;
-        foreach (var line in text.Split(LineBreaks, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SelectMany(SplitPairs))
+        foreach (var line in text.Split(LineBreaks, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(WithoutListMarker).SelectMany(SplitPairs))
         {
             if (IsLabelOnly(line))
             {
                 pendingLabel = CleanLabel(line);
+                continue;
+            }
+
+            // « Nom de la Page : copie-colle » then the value alone on the next line: the words after the colon only
+            // say what to do with the value, which is the next line
+            if (CopyInstructionLabel(line) is { } instructed)
+            {
+                pendingLabel = instructed;
                 continue;
             }
 
@@ -145,6 +153,30 @@ public static partial class TextSegmenter
 
         parts.Add(line[start..].Trim());
         return parts.Count > 1 && parts.TrueForAll(part => part.Length > 0) ? parts : new[] { line };
+    }
+
+    /// <summary>
+    /// Removes the number or the bullet of a list before a pair « label : value »: « 7. Nom de la Page : … ».
+    /// </summary>
+    /// <param name="line">The line read.</param>
+    /// <returns>The line without its list marker when a label follows it; otherwise the line.</returns>
+    private static string WithoutListMarker(string line)
+    {
+        var marker = ListMarkerRegex().Match(line);
+        return marker.Success ? line[marker.Length..] : line;
+    }
+
+    /// <summary>
+    /// Finds the label of a line whose value is only an instruction to copy it, such as « Bio : copie-colle ».
+    /// </summary>
+    /// <param name="line">The line read.</param>
+    /// <returns>The label, or <see langword="null"/> when the line holds a value.</returns>
+    private static string? CopyInstructionLabel(string line)
+    {
+        var pair = LabelValueRegex().Match(line);
+        return pair.Success && CopyInstructionRegex().IsMatch(pair.Groups["value"].Value.Trim())
+            ? CleanLabel(pair.Groups["label"].Value)
+            : null;
     }
 
     private static bool IsLabelOnly(string line)
@@ -532,6 +564,14 @@ public static partial class TextSegmenter
 
     [GeneratedRegex(@"^(?<label>\p{L}[^:]{0,39}?)\s*:\s*(?<value>\S.*)$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex LabelValueRegex();
+
+    // A number or a bullet of a list, followed by a label and its colon: « 7. », « 3) », « - », « • »
+    [GeneratedRegex(@"^(?:\d{1,2}[.)]|[-–•*])\s+(?=\p{L}[^:]{0,39}?\s*:)", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    private static partial Regex ListMarkerRegex();
+
+    // Words that only tell to copy the value written below them: « copie-colle », « à copier », « ci-dessous »
+    [GeneratedRegex(@"^(?:(?:à\s+)?(?:copie[rz]?|colle[rz]?)(?:[\s-]*(?:et\s+)?(?:colle[rz]?|copie[rz]?))?|ci-dessous|(?:à\s+)?recopie[rz]?)(?:\s+ci-dessous)?\s*[.:]?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeoutMilliseconds)]
+    private static partial Regex CopyInstructionRegex();
 
     // The separator before another pair of the same line: « - Emploi : », « | Tél : » (a label of words, never a link)
     [GeneratedRegex(@"\s+[-–—|]\s+(?=\p{L}[\p{L}'’ .]{0,39}?\s*:\s*[^\s/])", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
