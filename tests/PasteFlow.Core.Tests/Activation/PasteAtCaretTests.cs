@@ -228,17 +228,37 @@ public sealed class PasteAtCaretTests : IDisposable
         _listener.Dispose();
     }
 
+    [Fact]
+    public void Press_InAFieldWhoseOwnWindowShowsAButtonUnderItsLabel_NeverPastesTheButton()
+    {
+        // Seen in the browser on 07/12: « Path: » then the button « Vérifier » of the same page was pasted as if it were the value
+        const string Path = "Documents\\sae-godot-demo\\project.godot";
+        _windows = new[]
+        {
+            new WindowText { Title = "Terrain d'essai", Rank = 0, Text = "Ce que ce scénario vérifie\nÀ REMPLIR AVEC CTRL+ALT+V\nPath:\n\n\nVérifier\nTout remettre à zéro" },
+            new WindowText { Title = "Claude", Rank = 1, Text = $"Ensuite, dans Godot :\n1. Importer, choisis {Path}, puis Importer et modifier." },
+        };
+        var formReader = new FakeFormReader { Fields = new[] { TestFields.Text("path", "Path:") } };
+        _caret.Caret = new CaretContext { IsEditable = true, FocusedFieldId = "path", FieldLabel = "Path:", TextBefore = string.Empty };
+
+        Press(formReader);
+
+        Assert.DoesNotContain("Vérifier", _caret.InsertedTexts);
+        Assert.Equal(Path, Assert.IsType<PickRequest>(_caret.ShownRequest).Finder.FilePaths[0].Text);
+        Assert.Equal(Path, new PickerState(_caret.ShownRequest!).Items[0].Text);
+    }
+
     private static CaretContext Caret(string textBefore)
     {
         return new CaretContext { IsEditable = true, FocusedFieldId = "message", FieldLabel = "Message", TextBefore = textBefore };
     }
 
-    private UseReport? Press()
+    private UseReport? Press(FakeFormReader? formReader = null)
     {
         var reader = new FakeWindowTextReader { Windows = _windows };
         using var service = new ShortcutActivationService(
             _listener,
-            _formReader,
+            formReader ?? _formReader,
             _fields,
             new ICandidateSource[] { new ScreenCandidateSource(reader) },
             _notifier,

@@ -91,12 +91,14 @@ public static class FreePaste
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(target);
 
-        var label = WithoutColon(target.Label);
+        // The words typed, and the label of the box itself (« Path: »): what follows either one in the same window is
+        // the box and what is under it, never a value it asks for (relevé of 06/12/2026, « Vérifier » pasted in « Path: »)
+        var candidateLabel = WithoutColon(candidate.Label);
+        bool IsSame(string label) => label.Length > 0 && string.Equals(candidateLabel, label, StringComparison.OrdinalIgnoreCase);
         return candidate.SourceRank == 0
             && !candidate.IsFromHistory
             && !candidate.IsFromProfile
-            && label.Length > 0
-            && string.Equals(WithoutColon(candidate.Label), label, StringComparison.OrdinalIgnoreCase);
+            && (IsSame(WithoutColon(target.Label)) || IsSame(WithoutColon(target.Hint)));
     }
 
     /// <summary>
