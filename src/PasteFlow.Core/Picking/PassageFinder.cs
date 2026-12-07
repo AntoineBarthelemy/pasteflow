@@ -29,6 +29,7 @@ public sealed partial class PassageFinder
     private const int RegexTimeoutMilliseconds = 1000;
 
     private static readonly char[] LineBreaks = { '\r', '\n' };
+    private static readonly char[] PathTrimmedEndChars = { '.', ',', ';', ':' };
 
     private readonly List<Block> _blocks;
 
@@ -50,7 +51,7 @@ public sealed partial class PassageFinder
         _blocks = windows
             .OrderBy(window => window.Rank)
             .SelectMany(window => Lines(window.Text).Concat(window.Fields.SelectMany(field => Lines(field.Value)))
-                .Select(line => new Block(line, Fold(line), window.Title, window.Rank, ValueSpans(line, recognized))))
+                .Select(line => new Block(line, Fold(line), window.Title, window.Rank, ValueSpans(line, recognized).Concat(FilePathSpans(line)).ToList())))
             .Take(MaxBlocks)
             .ToList();
     }
@@ -59,6 +60,27 @@ public sealed partial class PassageFinder
     /// Gets a finder that finds nothing.
     /// </summary>
     public static PassageFinder Empty { get; } = new(Array.Empty<WindowText>(), Array.Empty<Candidate>());
+
+    /// <summary>
+    /// Gets the paths of files and folders written in the windows read, closest windows first, each one whole.
+    /// </summary>
+    /// <remarks>
+    /// A path such as « Documents\projet\project.godot » is one value, like an email: it is offered whole, never cut
+    /// at its separators.
+    /// </remarks>
+    public IReadOnlyList<Passage> FilePaths => _blocks
+        .SelectMany(block => FilePathSpans(block.Text).Select(span => new Passage
+        {
+            Text = block.Text[span.Start..span.End],
+            SourceName = block.SourceName,
+            SourceRank = block.SourceRank,
+            Block = block.Text,
+            Start = span.Start,
+            End = span.End,
+        }))
+        .DistinctBy(passage => passage.Text, StringComparer.OrdinalIgnoreCase)
+        .Take(MaxResults)
+        .ToList();
 
     /// <summary>
     /// Adds the next word at the end of a passage.
@@ -415,6 +437,29 @@ public sealed partial class PassageFinder
         return spans;
     }
 
+    // The paths of files and folders of a line: « C:\Users\Léa », or folders and a file with its extension, « Documents\projet\project.godot »
+    private static List<(int Start, int End)> FilePathSpans(string line)
+    {
+        var spans = new List<(int Start, int End)>();
+        try
+        {
+            foreach (Match match in FilePathRegex().Matches(line))
+            {
+                var value = match.Value.TrimEnd(PathTrimmedEndChars);
+                if (value.Length > 3)
+                {
+                    spans.Add((match.Index, match.Index + value.Length));
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // Pathological text: no path in this line
+        }
+
+        return spans;
+    }
+
     private static bool IsWordCharacter(char character)
     {
         return char.IsLetterOrDigit(character);
@@ -531,6 +576,13 @@ public sealed partial class PassageFinder
     {
         return text[position] is '.' or '!' or '?' && (position + 1 == text.Length || char.IsWhiteSpace(text[position + 1]));
     }
+
+    // A drive and its folders, or at least one folder and a file whose extension starts with a letter (never a date such as 12/06/2026)
+    [GeneratedRegex(
+        @"(?<![\w:/\\.@$%~-])(?:[A-Za-z]:[\\/](?:[\w.$~-]+[\\/]?)*|(?:~|\.{1,2}|%\w+%|\$\w+)?[\\/]?(?:[\w.$~-]+[\\/])+[\w.-]*\.[A-Za-z][A-Za-z0-9]{0,7})(?![\w\\/])",
+        RegexOptions.CultureInvariant,
+        RegexTimeoutMilliseconds)]
+    private static partial Regex FilePathRegex();
 
     [GeneratedRegex(@"^(?:[-•*–·▪◦]|\d{1,3}[.)])\s+\S", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex ListItemRegex();

@@ -287,6 +287,36 @@ public sealed class PassageFinderTests
         Assert.Equal(new[] { "Nom" }, finder.Find("no", PassageCut.Words).Select(passage => passage.Text));
     }
 
+    [Theory]
+    [InlineData("docu")]
+    [InlineData("sae")]
+    [InlineData("project")]
+    public void Find_KeepsAFilePathWhole(string query)
+    {
+        // Relevé of 06/12: in Godot, « Docu » only gave « Documents », never the path quoted by the other window
+        var finder = new PassageFinder(
+            new[] { Window("Claude", 1, "Importer, choisis Documents\\sae-godot-demo\\project.godot, puis Importer et modifier.") },
+            Values);
+
+        Assert.Equal("Documents\\sae-godot-demo\\project.godot", finder.Find(query, PassageCut.Words)[0].Text);
+    }
+
+    [Fact]
+    public void FilePaths_GivesEachPathWholeAndNeverADateOrALink()
+    {
+        var finder = new PassageFinder(
+            new[]
+            {
+                Window("Claude", 1, "Le 12/06/2026, et/ou plus tard, clone https://forge.invalid/equipe/jeu-demo.git puis ouvre C:\\Projets\\jeu-demo."),
+                Window("Notes", 2, "Le fichier ./scenes/niveau_1.tscn et ~/Documents/rapport-final.pdf ; cd $HOME\\Documents"),
+            },
+            Values);
+
+        Assert.Equal(
+            new[] { "C:\\Projets\\jeu-demo", "./scenes/niveau_1.tscn", "~/Documents/rapport-final.pdf" },
+            finder.FilePaths.Select(passage => passage.Text));
+    }
+
     private static Candidate Value(string value, CandidateKind kind)
     {
         return new Candidate { Value = value, Kind = kind, SourceName = "Claude", SourceRank = 1 };

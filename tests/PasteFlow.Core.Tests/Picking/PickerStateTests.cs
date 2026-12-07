@@ -29,6 +29,39 @@ public sealed class PickerStateTests
         Assert.Equal(0, _state.SelectedIndex);
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 2)]
+    public void New_OffersAPathReadOnScreen_FirstWhenTheFieldWaitsForOne(bool wantsPath, int position)
+    {
+        // Relevé of 06/12 in Godot: the path quoted in the other window was never offered
+        const string Path = "Documents\\sae-godot-demo\\project.godot";
+        var state = new PickerState(new PickRequest
+        {
+            Suggestions = Suggestions,
+            Finder = new PassageFinder(new[] { new WindowText { Title = "Claude", Rank = 1, Text = $"Importer, choisis {Path}, puis Importer." } }, Suggestions),
+            WantsPath = wantsPath,
+        });
+
+        Assert.Equal(Path, state.Items[position].Text);
+        Assert.Equal("chemin", state.Items[position].Description);
+        Assert.Equal(3, state.Items.Count);
+    }
+
+    [Theory]
+    [InlineData("Path:", "Godot Engine", true)]
+    [InlineData("Chemin du fichier", "Explorateur", true)]
+    [InlineData("", "Open a File or Directory", true)]
+    [InlineData("", "Ouvrir un fichier", true)]
+    [InlineData("Nom du profil", "Mon compte", false)]
+    [InlineData("Message", "Claude", false)]
+    public void PathField_TellsWhenAPathIsAwaited(string label, string title, bool expected)
+    {
+        var field = new PasteFlow.Core.Forms.FormField { Id = "f", Label = label, Kind = PasteFlow.Core.Forms.FieldKind.Text, HasValue = false };
+
+        Assert.Equal(expected, PathField.IsAskedBy(field, title));
+    }
+
     [Fact]
     public void SetQuery_ShowsThePassagesCutAtTheTypedWords()
     {

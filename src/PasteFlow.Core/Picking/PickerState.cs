@@ -181,14 +181,20 @@ public sealed class PickerState
 
     private List<PickItem> SuggestedItems()
     {
-        return _request.Suggestions
-            .Take(PassageFinder.MaxResults)
+        var values = _request.Suggestions
             .Select(candidate => new PickItem
             {
                 Text = candidate.Value,
                 SourceName = candidate.SourceName,
                 Description = candidate.IsLinkAddress ? DescribeLink(candidate) : Describe(candidate.Kind),
-            })
+            });
+
+        // A path read on screen is offered whole: first when the field waits for one, otherwise after the likely values
+        var paths = _request.Finder.FilePaths
+            .Select(path => new PickItem { Text = path.Text, SourceName = path.SourceName, Description = "chemin", Passage = path });
+        return (_request.WantsPath ? paths.Concat(values) : values.Concat(paths))
+            .DistinctBy(item => item.Text, StringComparer.Ordinal)
+            .Take(PassageFinder.MaxResults)
             .ToList();
     }
 

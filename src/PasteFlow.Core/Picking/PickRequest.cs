@@ -22,4 +22,10 @@ public sealed record PickRequest
     /// text of their link or the title of their page matches the search.
     /// </summary>
     public IReadOnlyList<Candidate> Links { get; init; } = Array.Empty<Candidate>();
+
+    /// <summary>
+    /// Gets a value indicating whether the field waits for the path of a file or a folder, such as « Path: » or
+    /// « Chemin » in a box opening a file: the paths read on screen then come before the other values.
+    /// </summary>
+    public bool WantsPath { get; init; }
 }

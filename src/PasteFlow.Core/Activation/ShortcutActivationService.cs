@@ -674,6 +674,7 @@ public sealed class ShortcutActivationService : IDisposable
                 PassageFinder.MaxResults),
             Finder = new PassageFinder(WithProfile(windows, profileCandidates), screenCandidates.Concat(profileCandidates).ToList()),
             Links = screenCandidates.Where(candidate => candidate.IsLinkAddress).ToList(),
+            WantsPath = PathField.IsAskedBy(field, windows.FirstOrDefault(window => window.Rank == 0)?.Title ?? string.Empty),
         };
         var use = isAfterFill && LastUse is { } fill
             ? fill
