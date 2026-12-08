@@ -30,7 +30,7 @@ internal sealed class UiAutomationFormAccess : IFormReader, IFieldWriter, IField
     private const int MaxTextBeforeCaret = 200;
     private const int MaxGroupDepth = 3;
     private const int DateBoxCount = 3;
-    private const int DateTypingAttempts = 2;
+    private const int DateTypingAttempts = 3;
 
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(100);
 
@@ -621,7 +621,8 @@ internal sealed class UiAutomationFormAccess : IFormReader, IFieldWriter, IField
             return false;
         }
 
-        // A busy computer may lose or double a digit (« 22026 »): the date is typed again once, and a date still wrong
+        // A busy computer may lose or double a digit (« 22026 »): the date is typed again twice (a busy GitHub machine
+        // missed it twice on 07/12/2026), and a date still wrong
         // is erased, so that a wrong date is never left in the field while the fill says it failed
         for (var attempt = 0; attempt < DateTypingAttempts; attempt++)
         {
