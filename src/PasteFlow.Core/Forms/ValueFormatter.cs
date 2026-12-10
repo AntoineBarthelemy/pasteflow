@@ -93,9 +93,11 @@ public static partial class ValueFormatter
         var unit = measure.Groups["unit"].Value;
         var shown = format.Replace("m2", "m²", StringComparison.Ordinal).Replace("m3", "m³", StringComparison.Ordinal);
         return shown.Contains(unit.Replace("m2", "m²", StringComparison.Ordinal).Replace("m3", "m³", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase)
-            ? measure.Groups["number"].Value
+            ? (format.Contains("sans espace", StringComparison.OrdinalIgnoreCase) ? WithoutSpaces(measure.Groups["number"].Value) : measure.Groups["number"].Value)
             : null;
     }
+
+    private static string WithoutSpaces(string text) => new(text.Where(character => !char.IsWhiteSpace(character)).ToArray());
 
     private static string? AdaptDate(string value, string format)
     {
@@ -284,7 +286,7 @@ public static partial class ValueFormatter
     [GeneratedRegex(@"(?<!d)13(?!d)", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex ThirteenDigitsRegex();
 
-    [GeneratedRegex(@"^(?<number>\d+(?:[.,]\d+)?)\s?(?<unit>\S+)$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    [GeneratedRegex(@"^(?<number>(?:\d{1,3}(?:[ \u00A0\u202F]\d{3})+|\d+)(?:[.,]\d+)?)\s?(?<unit>\S+)$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex MeasureRegex();
 
     [GeneratedRegex(@"^(?<hours>\d{1,2})\s?[:hH]\s?(?<minutes>[0-5]\d)?$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]

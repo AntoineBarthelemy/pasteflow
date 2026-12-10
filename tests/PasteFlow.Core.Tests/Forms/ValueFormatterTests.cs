@@ -85,6 +85,14 @@ public sealed class ValueFormatterTests
         Assert.Equal(expected, ValueFormatter.Adapt("64 m²", CandidateKind.Measure, Field(label, string.Empty)));
     }
 
+    [Theory]
+    [InlineData("en km, sans espace", "128450")]
+    [InlineData("en km", "128 450")]
+    public void Adapt_MeasureWithThousands_KeepsTheWholeNumber(string hint, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Adapt("128 450 km", CandidateKind.Measure, Field("Kilométrage", hint)));
+    }
+
     [Fact]
     public void Adapt_LeavesAValueItCannotReadUnchanged()
     {

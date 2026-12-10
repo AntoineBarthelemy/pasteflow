@@ -46,6 +46,18 @@ public sealed class FieldMatcherTests
     }
 
     [Fact]
+    public void Match_DateAndTimeField_IsNeverFilledWithTheTimeAlone()
+    {
+        // « 14:30 » alone was written without warning in « Date et heure de cession » (10/12/2026)
+        var match = Match(
+            "Date et heure de cession",
+            Candidate("05/12/2026", CandidateKind.Date, "Vente de la Clio, le"),
+            Candidate("14:30", CandidateKind.Time, "Vente de la Clio, le"));
+
+        Assert.False(match.IsConfident);
+    }
+
+    [Fact]
     public void Match_TheAddressBehindALink_OnlyGoesWhereALinkIsExpected()
     {
         var link = Candidate("https://www.youtube.com/watch?v=abc123", CandidateKind.Url, "Ma vidéo de rentrée") with { IsLinkAddress = true };

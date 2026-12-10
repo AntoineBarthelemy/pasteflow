@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text.RegularExpressions;
 using PasteFlow.Core.Reference;
 
 namespace PasteFlow.Core.Candidates;
@@ -31,6 +32,12 @@ public static class NameRecognizer
     private const int MaxCountryLength = 40;
 
     private static readonly SearchValues<char> EndOfPlaceChars = SearchValues.Create(",;(/|");
+
+    // « Sophie Garnier, née Lefort », « Paul Martin né Durand »: the person, then the birth name
+    private static readonly Regex MaidenNameRegex = new(
+        @"^(?<person>.+?),?\s+(?:née|né|nee)\s+(?<birth>\p{Lu}[\p{L}'-]+(?:[ -]\p{Lu}[\p{L}'-]+)?)$",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
 
     private static readonly char[] TrimmedChars = { ' ', '\t', ',', '.', ';', ':', '!', '?', '<', '>', '"', '(', ')', '[', ']', '«', '»', '-', '–' };
 
@@ -104,6 +111,20 @@ public static class NameRecognizer
         if (IsCompany(text))
         {
             return new[] { Piece(text, CandidateKind.Company, label) };
+        }
+
+        // « Mme Sophie Garnier, née Lefort » is a person whose birth name is Lefort, never a text without a person
+        var maidenName = MaidenNameRegex.Match(text);
+        if (maidenName.Success && TryReadPerson(maidenName.Groups["person"].Value, data, out var married)
+            && TryReadPerson($"{married.FirstName} {maidenName.Groups["birth"].Value}", data, out _))
+        {
+            return new[]
+            {
+                Piece(married.FullName, CandidateKind.FullName, label),
+                Piece(married.FirstName, CandidateKind.FirstName, label),
+                Piece(married.LastName, CandidateKind.LastName, label),
+                Piece(maidenName.Groups["birth"].Value, CandidateKind.LastName, "Nom de naissance"),
+            };
         }
 
         if (TryReadPerson(text, data, out var person))

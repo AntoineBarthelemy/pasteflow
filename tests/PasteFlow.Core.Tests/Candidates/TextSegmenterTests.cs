@@ -154,9 +154,19 @@ public sealed class TextSegmenterTests
     [Theory]
     [InlineData("appartement de 3 pièces, 64 m², 17 rue Chanzy", "64 m²")]
     [InlineData("Palette 1 : 24 cartons, 312 kg", "312 kg")]
+    [InlineData("Compteur : 128 450 km", "128 450 km")]
     public void Segment_MeasureWithItsUnit_IsAMeasure(string text, string measure)
     {
         Assert.Contains(TextSegmenter.Segment(text, ReferenceData.Empty), piece => piece.Value == measure && piece.Kind == CandidateKind.Measure);
+    }
+
+    [Fact]
+    public void Segment_MeasureWithThousands_IsNeverItsLastGroupOfDigits()
+    {
+        // « 450 km » taken from « 128 450 km » was written without warning in « Kilométrage » (10/12/2026)
+        var pieces = TextSegmenter.Segment("Compteur : 128 450 km", ReferenceData.Empty);
+
+        Assert.DoesNotContain(pieces, piece => piece.Value is "450 km" or "450");
     }
 
     [Fact]

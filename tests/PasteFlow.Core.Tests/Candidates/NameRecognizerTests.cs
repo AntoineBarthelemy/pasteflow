@@ -36,6 +36,18 @@ public sealed class NameRecognizerTests
             pieces);
     }
 
+    [Fact]
+    public void RecognizeSpan_MarriedNameWithBirthName_ReadsThePersonAndHerBirthName()
+    {
+        // The person was not seen, so the name of the seller went to the buyer's fields (10/12/2026)
+        var pieces = NameRecognizer.RecognizeSpan("Mme Marie Garnier, née Lefort", "Acheteuse", _data);
+
+        Assert.Contains(Piece("Marie Garnier", CandidateKind.FullName, "Acheteuse"), pieces);
+        Assert.Contains(Piece("Marie", CandidateKind.FirstName, "Acheteuse"), pieces);
+        Assert.Contains(Piece("Garnier", CandidateKind.LastName, "Acheteuse"), pieces);
+        Assert.Contains(Piece("Lefort", CandidateKind.LastName, "Nom de naissance"), pieces);
+    }
+
     [Theory]
     [InlineData("Bonjour Antoine")]
     [InlineData("Antoine")]

@@ -165,8 +165,12 @@ public static class FieldMatcher
 
         var best = ranked[0];
         var lead = ranked.Count > 1 ? best.Score - ranked[1].Score : double.MaxValue;
-        var isSureEnough = best.Score >= options.ConfidenceThreshold;
         var isAhead = lead >= options.MinimumLead;
+
+        // « Date et heure de cession » : a date alone or a time alone is only half of the value, never written as if whole
+        var isHalfOfDateAndTime = clues.Mentions(LabelConcepts.Date) && clues.Mentions(LabelConcepts.Time)
+            && best.Candidate.Kind is CandidateKind.Date or CandidateKind.Time;
+        var isSureEnough = best.Score >= options.ConfidenceThreshold && !isHalfOfDateAndTime;
 
         return new FieldMatch
         {

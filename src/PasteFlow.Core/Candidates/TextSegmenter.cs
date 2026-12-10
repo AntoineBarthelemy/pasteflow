@@ -543,7 +543,8 @@ public static partial class TextSegmenter
     [GeneratedRegex(@"(?<=\b[Nn](?:°|º|o\.?)\s?)\d+(?:[-/.]\d+)+(?![\d/.-])", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex NumberedReferenceRegex();
 
-    [GeneratedRegex(@"(?<![\d,.])\d+(?:[.,]\d+)?\s?(?:m²|m2|m³|m3|km|kg|cm|mm|ha)(?![\p{L}\d])", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    // « 128 450 km » is one measure: the thousands are taken whole, never only the last group of digits
+    [GeneratedRegex(@"(?<![\d,.])(?<!\d[   ])(?:\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,]\d+)?\s?(?:m²|m2|m³|m3|km|kg|cm|mm|ha)(?![\p{L}\d])", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex MeasureRegex();
 
     [GeneratedRegex(@"^\d{1,4}(?:\s?(?:bis|ter))?,?\s+(?:rue|avenue|av\.|boulevard|bd|place|all[ée]e|chemin|impasse|quai|route|cours|square|r[ée]sidence|lotissement|cit[ée]|voie|passage)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeoutMilliseconds)]
