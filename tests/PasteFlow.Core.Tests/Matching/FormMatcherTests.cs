@@ -507,6 +507,40 @@ public sealed class FormMatcherTests
         Assert.Empty(matches);
     }
 
+    [Fact]
+    public void MatchAll_PageAboutTheBuyer_GivesTheFirstNameAndLastNameOfTheBuyerNotOfTheSeller()
+    {
+        var matches = MatchSale("Déclaration de cession : informations sur l'acquéreur");
+
+        AssertFills(matches[0], "Garnier");
+        AssertFills(matches[1], "Sophie");
+    }
+
+    [Fact]
+    public void MatchAll_PageThatNamesNoRole_LeavesTheFirstNameOfTwoPersonsToTheUser()
+    {
+        var matches = MatchSale("Déclaration de cession");
+
+        Assert.False(matches[1].IsConfident);
+    }
+
+    [Fact]
+    public void MatchAll_PageAboutTheSellerAndTheBuyer_LeavesTheFirstNameToTheUser()
+    {
+        var matches = MatchSale("Cession entre le vendeur et l'acquéreur");
+
+        Assert.False(matches[1].IsConfident);
+    }
+
+    [Fact]
+    public void MatchAll_PageAboutTheSeller_NeverGivesTheNameOfTheBuyer()
+    {
+        var matches = MatchSale("Informations sur le cédant");
+
+        Assert.NotEqual("Sophie", matches[1].IsConfident ? matches[1].Candidate?.Value : null);
+        Assert.NotEqual("Garnier", matches[0].IsConfident ? matches[0].Candidate?.Value : null);
+    }
+
     private static Candidate FromHistory(string value, CandidateKind kind, string label)
     {
         return Candidate(value, kind, label) with { SourceName = "Historique", SourceRank = 0, IsFromHistory = true };
@@ -525,6 +559,16 @@ public sealed class FormMatcherTests
     private static Candidate Candidate(string value, CandidateKind kind, string label)
     {
         return new Candidate { Value = value, Kind = kind, Label = label, SourceName = "Gmail", SourceRank = 1 };
+    }
+
+    private static IReadOnlyList<FieldMatch> MatchSale(string title)
+    {
+        var fields = new[] { TestFields.Text("usage", "Nom d'usage"), TestFields.Text("prenom", "Prénom") };
+        var candidates = Segmented("Acheteuse : Mme Sophie Garnier, née Lefort\nMail : sophie.garnier@garnier-famille.fr\n\nVendeur : Marc Dubreuil, 3 allée des Tilleuls, 51100 Reims")
+            .Concat(Person("Sophie Garnier", "Sophie", "Garnier").Select(candidate => candidate with { Label = "Acheteuse" }))
+            .Concat(Person("Marc Dubreuil", "Marc", "Dubreuil").Select(candidate => candidate with { Label = "Vendeur" }))
+            .ToArray();
+        return FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, new PageContext { Title = title });
     }
 
     private static Candidate[] Segmented(string text)

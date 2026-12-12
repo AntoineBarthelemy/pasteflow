@@ -115,7 +115,12 @@ public static partial class FormMatcher
 
         // "Nom" means the last name when the form asks the first name elsewhere, the whole name otherwise
         var firstNameAskedApart = formFields.Concat(fields).Any(field => AsksFirstNameOnly(FieldClues.Of(field)));
-        var clues = fields.Select(field => FieldClues.Of(field, firstNameAskedApart)).ToArray();
+
+        // « Informations sur l'acquéreur » above « Prénom »: the first name of the buyer, when the screen says who buys
+        var pageRole = LabelConcepts.SingleRoleOf(page.Title);
+        var clues = fields
+            .Select(field => FieldClues.Of(WithRoleOfThePage(field, pageRole, candidates, firstNameAskedApart), firstNameAskedApart))
+            .ToArray();
 
         // The screen comes first, then the profile for the fields about the user; the history only fills the gaps left
         var screenCandidates = candidates.Where(candidate => !candidate.IsFromHistory && !candidate.IsFromProfile).ToList();
@@ -239,6 +244,29 @@ public static partial class FormMatcher
                 Reason = screenMatch.Suggestions.Count == 0 && historyMatch.Suggestions.Count > 0 ? historyMatch.Reason : screenMatch.Reason,
             };
         }
+    }
+
+    // « Prénom » on a page about « l'acquéreur » is read as « Prénom de l'acquéreur », only when the screen names that
+    // role and the field asks a first name or a last name: a whole « Nom » could otherwise take a company
+    private static FormField WithRoleOfThePage(FormField field, string? pageRole, IReadOnlyList<Candidate> candidates, bool firstNameAskedApart)
+    {
+        if (pageRole is null)
+        {
+            return field;
+        }
+
+        var concepts = LabelConcepts.From(field.Label);
+        var asksPartOfAName = concepts.Contains(LabelConcepts.FirstName) || firstNameAskedApart;
+        if (!asksPartOfAName || !LabelConcepts.AsksOnlyForAPersonName(concepts))
+        {
+            return field;
+        }
+
+        var withRole = field with { Label = field.Label + " " + pageRole };
+        var roleConcepts = LabelConcepts.From(withRole.Label);
+        var isRoleOnScreen = candidates.Any(candidate => candidate is { IsFromHistory: false, IsFromProfile: false }
+            && LabelConcepts.NamesSameRole(roleConcepts, candidate.Label));
+        return isRoleOnScreen ? withRole : field;
     }
 
     private static bool AsksFirstNameOnly(FieldClues clues)

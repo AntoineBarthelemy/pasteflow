@@ -313,6 +313,14 @@ public static partial class LabelConcepts
         "conjointe", "eleve", "acheteur", "acheteuse", "vendeur", "vendeuse", "mandataire", "gerant", "gerante",
         "signataire", "representant", "representante", "tuteur", "tutrice", "expediteur", "expeditrice",
         "remettant", "remettante", "transporteur", "transporteurs", "destinataire", "destinataires",
+        "acquereur", "acquereurs", "acquereuse", "cedant", "cedante",
+    };
+
+    // Two words for the same party of a sale: the form of the ANTS says « acquéreur », the notes say « acheteuse »
+    private static readonly Dictionary<string, string> SameRoles = new(StringComparer.Ordinal)
+    {
+        ["acquereur"] = "acheteur",
+        ["cedant"] = "vendeur",
     };
 
     private static readonly HashSet<string> PersonNameConcepts = new(StringComparer.Ordinal)
@@ -503,7 +511,7 @@ public static partial class LabelConcepts
         ArgumentNullException.ThrowIfNull(fieldConcepts);
         ArgumentNullException.ThrowIfNull(label);
 
-        var roles = fieldConcepts.Where(RoleWords.Contains).Select(Fold).ToHashSet(StringComparer.Ordinal);
+        var roles = fieldConcepts.Where(RoleWords.Contains).Select(RoleOf).ToHashSet(StringComparer.Ordinal);
         if (roles.Count == 0 || !fieldConcepts.All(concept => RoleWords.Contains(concept) || PersonNameConcepts.Contains(concept)))
         {
             return false;
@@ -516,7 +524,34 @@ public static partial class LabelConcepts
             .ToList();
         return labelConcepts.Count > 0
             && labelConcepts.TrueForAll(concept => RoleWords.Contains(concept) || PersonNameConcepts.Contains(concept))
-            && roles.All(role => labelConcepts.Exists(concept => Fold(concept) == role));
+            && roles.All(role => labelConcepts.Exists(concept => RoleOf(concept) == role));
+    }
+
+    /// <summary>
+    /// Gets the single role a title talks about, such as « acquéreur » in « Déclaration de cession : informations sur
+    /// l'acquéreur »: the fields of names of that page ask for the name of that person.
+    /// </summary>
+    /// <param name="title">The title of the window being filled.</param>
+    /// <returns>The word of the role, or <see langword="null"/> when the title names no role or several.</returns>
+    public static string? SingleRoleOf(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+
+        var roles = Words(title).Where(RoleWords.Contains).ToList();
+        return roles.Count > 0 && roles.Select(RoleOf).Distinct(StringComparer.Ordinal).Count() == 1 ? roles[0] : null;
+    }
+
+    /// <summary>
+    /// Tells whether a label asks only for a first name or a last name, without a role: « Prénom », « Nom d'usage ».
+    /// </summary>
+    /// <param name="fieldConcepts">The concepts of the label of the field.</param>
+    /// <returns><see langword="true"/> if the label asks for a name of a person and says nothing else.</returns>
+    public static bool AsksOnlyForAPersonName(IReadOnlySet<string> fieldConcepts)
+    {
+        ArgumentNullException.ThrowIfNull(fieldConcepts);
+
+        return (fieldConcepts.Contains(Name) || fieldConcepts.Contains(FirstName))
+            && fieldConcepts.All(concept => PersonNameConcepts.Contains(concept) && concept != Birth);
     }
 
     /// <summary>
@@ -604,6 +639,27 @@ public static partial class LabelConcepts
         ArgumentNullException.ThrowIfNull(label);
 
         return Words(label).Exists(NumberWords.Contains);
+    }
+
+    // « Acheteuse » and « acquéreur » name the buyer, « salariée » the employee, « gérante » the manager
+    private static string RoleOf(string word)
+    {
+        var folded = Fold(word);
+        if (SameRoles.TryGetValue(folded, out var same))
+        {
+            return same;
+        }
+
+        foreach (var (feminine, masculine) in new[] { ("euse", "eur"), ("trice", "teur"), ("e", string.Empty) })
+        {
+            if (folded.EndsWith(feminine, StringComparison.Ordinal) && RoleWords.Contains(folded[..^feminine.Length] + masculine))
+            {
+                var male = folded[..^feminine.Length] + masculine;
+                return SameRoles.GetValueOrDefault(male, male);
+            }
+        }
+
+        return folded;
     }
 
     /// <summary>
