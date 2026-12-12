@@ -117,7 +117,7 @@ public static partial class FormMatcher
         var firstNameAskedApart = formFields.Concat(fields).Any(field => AsksFirstNameOnly(FieldClues.Of(field)));
 
         // « Informations sur l'acquéreur » above « Prénom »: the first name of the buyer, when the screen says who buys
-        var pageRole = LabelConcepts.SingleRoleOf(page.Title);
+        var pageRole = LabelConcepts.SingleRoleOf(page.Title) ?? LabelConcepts.SingleRoleOf(TextAboveTheForm(page, formFields.Concat(fields)));
         var clues = fields
             .Select(field => FieldClues.Of(WithRoleOfThePage(field, pageRole, candidates, firstNameAskedApart), firstNameAskedApart))
             .ToArray();
@@ -244,6 +244,19 @@ public static partial class FormMatcher
                 Reason = screenMatch.Suggestions.Count == 0 && historyMatch.Suggestions.Count > 0 ? historyMatch.Reason : screenMatch.Reason,
             };
         }
+    }
+
+    // A site keeps its own name as title: the heading that says whose form it is comes above the first field
+    private static string TextAboveTheForm(PageContext page, IEnumerable<FormField> fields)
+    {
+        var first = fields
+            .Select(field => field.Label.Trim())
+            .Where(label => label.Length > 0)
+            .Select(label => page.Text.IndexOf(label, StringComparison.Ordinal))
+            .Where(index => index >= 0)
+            .DefaultIfEmpty(-1)
+            .Min();
+        return first > 0 ? page.Text[..first] : string.Empty;
     }
 
     // « Prénom » on a page about « l'acquéreur » is read as « Prénom de l'acquéreur », only when the screen names that

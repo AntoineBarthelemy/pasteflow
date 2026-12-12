@@ -541,6 +541,23 @@ public sealed class FormMatcherTests
         Assert.NotEqual("Garnier", matches[0].IsConfident ? matches[0].Candidate?.Value : null);
     }
 
+    [Fact]
+    public void MatchAll_HeadingAboveTheFormAboutTheBuyer_GivesTheFirstNameOfTheBuyer()
+    {
+        var matches = MatchSale(new PageContext { Title = "ANTS", Text = "Déclarer une cession\nInformations sur l'acquéreur\nNom d'usage\nPrénom" });
+
+        AssertFills(matches[0], "Garnier");
+        AssertFills(matches[1], "Sophie");
+    }
+
+    [Fact]
+    public void MatchAll_RoleWrittenOnlyBelowTheFields_LeavesTheFirstNameToTheUser()
+    {
+        var matches = MatchSale(new PageContext { Title = "ANTS", Text = "Déclarer une cession\nNom d'usage\nPrénom\nAide : le nom de l'acquéreur" });
+
+        Assert.False(matches[1].IsConfident);
+    }
+
     private static Candidate FromHistory(string value, CandidateKind kind, string label)
     {
         return Candidate(value, kind, label) with { SourceName = "Historique", SourceRank = 0, IsFromHistory = true };
@@ -563,12 +580,17 @@ public sealed class FormMatcherTests
 
     private static IReadOnlyList<FieldMatch> MatchSale(string title)
     {
+        return MatchSale(new PageContext { Title = title });
+    }
+
+    private static IReadOnlyList<FieldMatch> MatchSale(PageContext page)
+    {
         var fields = new[] { TestFields.Text("usage", "Nom d'usage"), TestFields.Text("prenom", "Prénom") };
         var candidates = Segmented("Acheteuse : Mme Sophie Garnier, née Lefort\nMail : sophie.garnier@garnier-famille.fr\n\nVendeur : Marc Dubreuil, 3 allée des Tilleuls, 51100 Reims")
             .Concat(Person("Sophie Garnier", "Sophie", "Garnier").Select(candidate => candidate with { Label = "Acheteuse" }))
             .Concat(Person("Marc Dubreuil", "Marc", "Dubreuil").Select(candidate => candidate with { Label = "Vendeur" }))
             .ToArray();
-        return FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, new PageContext { Title = title });
+        return FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, page);
     }
 
     private static Candidate[] Segmented(string text)
