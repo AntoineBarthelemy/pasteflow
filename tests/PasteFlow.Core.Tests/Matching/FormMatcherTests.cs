@@ -566,7 +566,7 @@ public sealed class FormMatcherTests
             TestFields.Text("nom", "Nom de famille de naissance suivi du nom d'usage, s'il y a lieu"),
             TestFields.Text("prenom", "Prénom"),
         };
-        var page = new PageContext { Title = "Déclaration de choix du médecin traitant", Text = "Identification de l'assuré(e) et du bénéficiaire des soins" };
+        var page = new PageContext { Title = "Déclaration de choix du médecin traitant", Text = "Métier : secrétariat médical\nIdentification de l'assuré(e) et du bénéficiaire des soins" };
         var candidates = await FromScreen("Patient : Julien Moreau, né le 14/03/1979\nAdresse : 8 rue Gambetta, 51100 Reims\n\nMédecin : Dr Claire Fontaine, Cabinet médical des Coteaux, 22 avenue de Laon, 51100 Reims");
 
         var matches = FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, page);

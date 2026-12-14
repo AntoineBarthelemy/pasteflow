@@ -142,7 +142,16 @@ public sealed partial class ScreenContext
             var pointedValues = Pointed(wordsByValue, _greeted.SelectMany(Words).ToHashSet(StringComparer.Ordinal));
             if (pointedValues.Count == 0)
             {
-                pointedValues = Pointed(wordsByValue, CluesBesides(wordsByValue.Keys));
+                // Elsewhere in the window, only the words of the values themselves and the role written before them
+                // count: « Métier : secrétariat médical » on the form pointed to « Cabinet médical des Coteaux », the
+                // doctor's line, and gave her name to the patient's fields (seen on 14/12/2026)
+                var ownWordsByValue = kindGroup
+                    .GroupBy(candidate => candidate.Value, StringComparer.Ordinal)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group.SelectMany(candidate => Words($"{candidate.Value} {RoleBefore(candidate.Context)}")).ToHashSet(StringComparer.Ordinal),
+                        StringComparer.Ordinal);
+                pointedValues = Pointed(ownWordsByValue, CluesBesides(wordsByValue.Keys));
             }
 
             if (pointedValues.Count == 1)
@@ -172,6 +181,13 @@ public sealed partial class ScreenContext
     // « Médecin : Dr Claire Fontaine, … » ties the doctor's values to CLAIRE and FONTAINE, not to MEDECIN: the form « Déclaration
     // de choix du médecin traitant » talks about the doctor and is filled with the patient's name (seen on 14/12/2026).
     // A role, such as « Débiteur » or « Patient », still ties its values.
+    // « Locataire : Claire Duval, … » gives LOCATAIRE; a line without a role before a colon gives nothing
+    private static string RoleBefore(string context)
+    {
+        var colon = context.IndexOf(':', StringComparison.Ordinal);
+        return colon > 0 && colon <= MaxLineLabelLength && LabelConcepts.IsRoleLabel(context[..colon]) ? context[..colon] : string.Empty;
+    }
+
     private static string WithoutSubjectLabel(string context)
     {
         var colon = context.IndexOf(':', StringComparison.Ordinal);
