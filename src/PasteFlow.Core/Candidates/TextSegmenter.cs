@@ -536,7 +536,7 @@ public static partial class TextSegmenter
     [GeneratedRegex(@"\b(?=[A-Z0-9\-]*\d)(?=[A-Z0-9\-]*[A-Z])[A-Z0-9]+(?:-[A-Z0-9]+)*\b", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex ReferenceRegex();
 
-    [GeneratedRegex(@"(?<![\d,.])\d{3} \d{3} \d{3}(?: \d{5})?(?![\d,.])", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    [GeneratedRegex(@"(?<![\d,.])\d{3} \d{3} \d{3}(?: \d{5})?(?!\d|[,.]\d)", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex CompanyNumberRegex();
 
     // A number written after « n° » is a reference even without letters: « Facture n° 2026-0312 »

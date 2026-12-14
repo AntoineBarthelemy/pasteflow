@@ -305,10 +305,32 @@ public static class FieldMatcher
             return false;
         }
 
+        // A SIRET field never takes the 9 digits of a SIREN, nor a SIREN field the 14 digits of a SIRET: « SIRET 812 345
+        // 676 00017, » gave 812345676 to « Numéro SIRET » (seen on 14/12/2026)
+        if (candidate.Kind == CandidateKind.Number && !FitsCompanyNumber(candidate.Value, clues))
+        {
+            return false;
+        }
+
         // Safety net: a postal code field only takes a real French postal code
         return candidate.Kind != CandidateKind.Number
             || !clues.Mentions(LabelConcepts.PostalCode)
             || ValueValidator.IsFrenchPostalCode(candidate.Value);
+    }
+
+    // 14 digits for a SIRET, 9 for a SIREN; a field that names both, such as « SIREN ou SIRET », takes either, and another
+    // number, such as the AM number in « N° de la structure (AM, FINESS, ou SIRET) », is left to the other rules
+    private static bool FitsCompanyNumber(string value, FieldClues clues)
+    {
+        var asksSiret = clues.Mentions("siret");
+        var asksSiren = clues.Mentions("siren");
+        if (asksSiret == asksSiren || !ValueValidator.IsSirenOrSiret(value))
+        {
+            return true;
+        }
+
+        var digits = value.Count(char.IsAsciiDigit);
+        return asksSiret ? digits == 14 : digits == 9;
     }
 
     // A value read on screen and already given to another field may go to this one too when it was read again under

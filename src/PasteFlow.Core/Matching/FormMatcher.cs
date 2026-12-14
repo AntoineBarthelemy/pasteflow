@@ -173,6 +173,7 @@ public static partial class FormMatcher
 
         SplitAddresses(matches, clues, formFields.Concat(fields).Select(FieldClues.Of).ToList());
         CheckPostalCodeAndCommune(matches, clues, data);
+        LeaveCommuneOfAnUnsureAddress(matches, clues, data, screenCandidates);
         LeaveValuesReadFromImagesToTheUser(matches);
         return matches;
     }
@@ -333,6 +334,37 @@ public static partial class FormMatcher
 
     [GeneratedRegex(@"^(?<street>.+?),\s*(?<postalCode>\d{5})\s+(?<commune>[^,]+)$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex AddressEndRegex();
+
+    // « Commune » next to an empty « Code postal », with two addresses on screen: the commune is the one of an address
+    // nobody chose. « Moi : Bernard Collin, …, 51370 Saint-Brice-Courcelles » gave the seller's commune to the buyer's
+    // form (seen on 14/12/2026). It stays proposed, never written alone.
+    private static void LeaveCommuneOfAnUnsureAddress(FieldMatch[] matches, FieldClues[] clues, ReferenceData data, List<Candidate> screenCandidates)
+    {
+        var postalCodeIndex = Array.FindIndex(clues, clue => clue.Mentions(LabelConcepts.PostalCode) && !clue.Mentions(LabelConcepts.Address));
+        if (postalCodeIndex < 0 || matches[postalCodeIndex].IsConfident)
+        {
+            return;
+        }
+
+        var postalCodes = screenCandidates
+            .Where(candidate => candidate.Kind == CandidateKind.Number && data.IsPostalCode(candidate.Value))
+            .Select(candidate => candidate.Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (postalCodes.Count < 2)
+        {
+            return;
+        }
+
+        for (var index = 0; index < matches.Length; index++)
+        {
+            if (index != postalCodeIndex && clues[index].Mentions(LabelConcepts.City) && !clues[index].Mentions(LabelConcepts.Address)
+                && matches[index] is { IsConfident: true, Candidate: { Kind: CandidateKind.City } commune })
+            {
+                matches[index] = matches[index] with { IsConfident = false, Reason = MatchReasons.CommuneOfUnsureAddress(commune) };
+            }
+        }
+    }
 
     /// <summary>
     /// Safety net: a postal code and a commune that do not go together according to La Poste are both left to the

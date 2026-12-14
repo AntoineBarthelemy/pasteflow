@@ -33,6 +33,24 @@ public sealed class LabelConceptsTests
         Assert.Contains(concept, LabelConcepts.From(label));
     }
 
+    [Theory]
+    [InlineData("Prénom(s)", "Prénom")]
+    [InlineData("Assuré(e)", "Assuré")]
+    [InlineData("Nom d'usage, s'il y a lieu", "Nom d'usage")]
+    [InlineData("Nom d'usage, le cas échéant", "Nom d'usage")]
+    public void From_MarksAndWhenToFill_AskTheSameAsWithout(string label, string same)
+    {
+        Assert.Equal(LabelConcepts.From(same).Order(), LabelConcepts.From(label).Order());
+    }
+
+    [Fact]
+    public void From_NameFollowedByItsUsageNameIfAny_IsNotAPlace()
+    {
+        var concepts = LabelConcepts.From("Nom de famille de naissance suivi du nom d'usage, s'il y a lieu");
+
+        Assert.DoesNotContain(LabelConcepts.City, concepts);
+    }
+
     [Fact]
     public void From_IgnoresFillerWords()
     {

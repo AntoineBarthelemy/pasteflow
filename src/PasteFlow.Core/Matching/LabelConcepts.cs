@@ -542,6 +542,20 @@ public static partial class LabelConcepts
     }
 
     /// <summary>
+    /// Tells whether a label is only the role of a person in a document, such as « Patient », « Locataire » or
+    /// « Acheteur », and not the name of a subject such as « Médecin traitant » or « Compteur ».
+    /// </summary>
+    /// <param name="label">The label.</param>
+    /// <returns><see langword="true"/> if every word of the label is a known role.</returns>
+    public static bool IsRoleLabel(string label)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+
+        var words = Words(label).Where(word => !StopWords.Contains(word)).ToList();
+        return words.Count > 0 && words.TrueForAll(RoleWords.Contains);
+    }
+
+    /// <summary>
     /// Tells whether a label asks only for a first name or a last name, without a role: « Prénom », « Nom d'usage ».
     /// </summary>
     /// <param name="fieldConcepts">The concepts of the label of the field.</param>
@@ -708,6 +722,12 @@ public static partial class LabelConcepts
     {
         var normalized = ReferenceText.RemoveAccents(label).ToLowerInvariant();
 
+        // « Prénom(s) », « Assuré(e) », « Né (e) le » ask for the same as without the mark; « s'il y a lieu » and « le cas
+        // échéant » say when to fill, never what: « Nom … suivi du nom d'usage, s'il y a lieu » is not a place (14/12/2026)
+        normalized = GenderOrPluralMark().Replace(normalized, string.Empty);
+        normalized = WhenToFill().Replace(normalized, " ");
+        normalized = FollowedBy().Replace(normalized, " ");
+
         var words = new List<string>();
         var word = new StringBuilder();
         foreach (var character in normalized)
@@ -751,6 +771,15 @@ public static partial class LabelConcepts
 
         return words;
     }
+
+    [GeneratedRegex(@" ?\((?:e|s|es|x|ne|le)\)", RegexOptions.CultureInvariant)]
+    private static partial Regex GenderOrPluralMark();
+
+    [GeneratedRegex(@"\b(?:s['’ ]?il y a lieu|le cas echeant)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex WhenToFill();
+
+    [GeneratedRegex(@"\bsuivie? (?:du|de|des) (?=nom)", RegexOptions.CultureInvariant)]
+    private static partial Regex FollowedBy();
 
     [GeneratedRegex(@"^\s*(?:[Ff]ait\s+(?:à|a)\s+)?\p{Lu}[\p{L}'\- ]{1,40},\s*le\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex LetterHeading();

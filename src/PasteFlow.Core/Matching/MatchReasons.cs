@@ -78,6 +78,18 @@ public static class MatchReasons
     }
 
     /// <summary>
+    /// Gets the sentence for a commune when several addresses are on screen and none was chosen.
+    /// </summary>
+    /// <param name="commune">The commune.</param>
+    /// <returns>The sentence.</returns>
+    public static string CommuneOfUnsureAddress(Candidate commune)
+    {
+        ArgumentNullException.ThrowIfNull(commune);
+
+        return $"Plusieurs adresses à l'écran : {Quote(commune)} n'est peut-être pas la bonne commune.";
+    }
+
+    /// <summary>
     /// Gets the sentence for a value read from the image of a window.
     /// </summary>
     /// <param name="candidate">The value.</param>

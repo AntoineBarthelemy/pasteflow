@@ -558,6 +558,69 @@ public sealed class FormMatcherTests
         Assert.False(matches[1].IsConfident);
     }
 
+    [Fact]
+    public async Task MatchAll_FormAboutTheDoctor_NeverGivesTheDoctorsNameOrCityToThePatient()
+    {
+        var fields = new[]
+        {
+            TestFields.Text("nom", "Nom de famille de naissance suivi du nom d'usage, s'il y a lieu"),
+            TestFields.Text("prenom", "Prénom"),
+        };
+        var page = new PageContext { Title = "Déclaration de choix du médecin traitant", Text = "Identification de l'assuré(e) et du bénéficiaire des soins" };
+        var candidates = await FromScreen("Patient : Julien Moreau, né le 14/03/1979\nAdresse : 8 rue Gambetta, 51100 Reims\n\nMédecin : Dr Claire Fontaine, Cabinet médical des Coteaux, 22 avenue de Laon, 51100 Reims");
+
+        var matches = FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, page);
+
+        Assert.False(matches[0].IsConfident && matches[0].Candidate?.Value != "Moreau", $"Nom : {matches[0].Candidate?.Value}");
+        Assert.False(matches[1].IsConfident && matches[1].Candidate?.Value != "Julien", $"Prénom : {matches[1].Candidate?.Value}");
+    }
+
+    [Fact]
+    public async Task MatchAll_SiretFollowedByAComma_FillsTheWholeSiretNeverTheSiren()
+    {
+        var fields = new[] { TestFields.Text("siret", "Numéro SIRET") };
+        var candidates = await FromScreen("Atelier Vitrail Champagne SAS, SIRET 812 345 676 00017, IDCC 1486.");
+
+        var matches = FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, new PageContext());
+
+        AssertFills(matches[0], "81234567600017");
+    }
+
+    [Fact]
+    public void MatchAll_SirenOnly_NeverFillsASiretField()
+    {
+        var fields = new[] { TestFields.Text("siret", "Numéro SIRET") };
+        var candidates = new[] { Candidate("812345676", CandidateKind.Number, "SIRET") };
+
+        var matches = FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, new PageContext());
+
+        Assert.False(matches[0].IsConfident && matches[0].Candidate?.Value == "812345676");
+    }
+
+    [Fact]
+    public async Task MatchAll_CommuneOfAnotherAddressWhileThePostalCodeIsUnsure_IsLeftToTheUser()
+    {
+        var fields = new[] { TestFields.Text("cp", "Code postal"), TestFields.Text("commune", "Commune") };
+        var page = new PageContext { Title = "Certificat de cession d'un véhicule d'occasion", Text = "Nouveau propriétaire" };
+        var candidates = await FromScreen("Acheteur : Kevin Roussel, né le 19/11/1992 à Châlons-en-Champagne\nAdresse : 5 rue Saint-Jacques, 51000 Châlons-en-Champagne\n\nMoi : Bernard Collin, 12 rue du Moulin, 51370 Saint-Brice-Courcelles");
+
+        var matches = FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, page);
+
+        Assert.False(matches[1].IsConfident && matches[1].Candidate?.Value == "Saint-Brice-Courcelles");
+    }
+
+    [Fact]
+    public async Task MatchAll_BirthNameAndFirstNamesWithAPluralMark_TakeTheBirthNameAndTheFirstName()
+    {
+        var fields = new[] { TestFields.Text("naissance", "Nom de naissance"), TestFields.Text("prenoms", "Prénom(s)") };
+        var candidates = await FromScreen("Nathalie Rousseau, née Perrin\nNée le 03/09/1975");
+
+        var matches = FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, new PageContext());
+
+        Assert.False(matches[0].IsConfident && matches[0].Candidate?.Value != "Perrin", $"Nom de naissance : {matches[0].Candidate?.Value}");
+        Assert.False(matches[1].IsConfident && matches[1].Candidate?.Value != "Nathalie", $"Prénom(s) : {matches[1].Candidate?.Value}");
+    }
+
     private static Candidate FromHistory(string value, CandidateKind kind, string label)
     {
         return Candidate(value, kind, label) with { SourceName = "Historique", SourceRank = 0, IsFromHistory = true };
@@ -591,6 +654,12 @@ public sealed class FormMatcherTests
             .Concat(Person("Marc Dubreuil", "Marc", "Dubreuil").Select(candidate => candidate with { Label = "Vendeur" }))
             .ToArray();
         return FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, page);
+    }
+
+    private static async Task<IReadOnlyList<Candidate>> FromScreen(string text)
+    {
+        var reader = new FakeWindowTextReader { Windows = new[] { new global::PasteFlow.Core.Screen.WindowText { Title = "Notes", Text = text, Rank = 1 } } };
+        return await new ScreenCandidateSource(reader).GetCandidatesAsync(CancellationToken.None);
     }
 
     private static Candidate[] Segmented(string text)

@@ -21,6 +21,7 @@ namespace PasteFlow.Core.Matching;
 public sealed partial class ScreenContext
 {
     private const int MinWordLength = 3;
+    private const int MaxLineLabelLength = 40;
     private const int RegexTimeoutMilliseconds = 1000;
 
     // Words found in so many emails, greetings or signatures that they tie a value to nobody
@@ -165,7 +166,22 @@ public sealed partial class ScreenContext
     // made the title « Réponse à une mise en demeure » point to the total (16/11/2026)
     private static IEnumerable<string> TiedWords(Candidate candidate)
     {
-        return Words($"{candidate.Value} {candidate.Context}");
+        return Words($"{candidate.Value} {WithoutSubjectLabel(candidate.Context)}");
+    }
+
+    // « Médecin : Dr Claire Fontaine, … » ties the doctor's values to CLAIRE and FONTAINE, not to MEDECIN: the form « Déclaration
+    // de choix du médecin traitant » talks about the doctor and is filled with the patient's name (seen on 14/12/2026).
+    // A role, such as « Débiteur » or « Patient », still ties its values.
+    private static string WithoutSubjectLabel(string context)
+    {
+        var colon = context.IndexOf(':', StringComparison.Ordinal);
+        if (colon <= 0 || colon > MaxLineLabelLength)
+        {
+            return context;
+        }
+
+        var label = context[..colon];
+        return label.Any(char.IsDigit) || LabelConcepts.IsRoleLabel(label) ? context : context[(colon + 1)..];
     }
 
     /// <summary>
