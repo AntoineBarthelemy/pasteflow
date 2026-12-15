@@ -23,6 +23,9 @@ namespace PasteFlow.Core.Matching;
 /// </remarks>
 public static partial class FormMatcher
 {
+    private const string PlaceOfBirthLabel = "Lieu de naissance";
+    private const int MaxFieldsFromBirth = 3;
+
     /// <summary>
     /// Finds the values of the fields of a form.
     /// </summary>
@@ -119,7 +122,7 @@ public static partial class FormMatcher
         // « Informations sur l'acquéreur » above « Prénom »: the first name of the buyer, when the screen says who buys
         var pageRole = LabelConcepts.SingleRoleOf(page.Title) ?? LabelConcepts.SingleRoleOf(TextAboveTheForm(page, formFields.Concat(fields)));
         var clues = fields
-            .Select(field => FieldClues.Of(WithRoleOfThePage(field, pageRole, candidates, firstNameAskedApart), firstNameAskedApart))
+            .Select(field => FieldClues.Of(WithRoleOfThePage(WithPlaceOfBirth(field, formFields), pageRole, candidates, firstNameAskedApart), firstNameAskedApart))
             .ToArray();
 
         // The screen comes first, then the profile for the fields about the user; the history only fills the gaps left
@@ -160,6 +163,8 @@ public static partial class FormMatcher
 
             matches[index] = match;
         }
+
+        NameThePersonBornThatDay(matches, clues, formFields);
 
         if (profileCandidates.Count > 0)
         {
@@ -283,6 +288,62 @@ public static partial class FormMatcher
         return isRoleOnScreen ? withRole : field;
     }
 
+    private static bool IsCommuneOfAnAddress(FieldClues clue)
+    {
+        return clue.ExpectedKinds.Contains(CandidateKind.City) && !clue.Mentions(LabelConcepts.Address) && !clue.Mentions(LabelConcepts.Birth);
+    }
+
+    // « Né(e) le » then « à » : the official forms ask the place of birth with that single letter, elsewhere the
+    // recipient of a message
+    private static FormField WithPlaceOfBirth(FormField field, IReadOnlyList<FormField> formFields)
+    {
+        if (field.Label.Trim(' ', ':', '*') is not ("à" or "À"))
+        {
+            return field;
+        }
+
+        var position = formFields.Select((item, index) => (item.Id, Index: index)).FirstOrDefault(item => item.Id == field.Id).Index;
+        return position > 0 && LabelConcepts.From(formFields[position - 1].Label).Contains(LabelConcepts.Birth)
+            ? field with { Label = PlaceOfBirthLabel }
+            : field;
+    }
+
+    // « … de Thomas Lambert (né le 02/06/1990) » signed by someone else: the form that takes that date of birth asks,
+    // right next to it, the first name and the last name of the same person
+    private static void NameThePersonBornThatDay(FieldMatch[] matches, FieldClues[] clues, IReadOnlyList<FormField> formFields)
+    {
+        var births = Enumerable.Range(0, clues.Length)
+            .Where(index => clues[index].Mentions(LabelConcepts.Birth) && clues[index].ExpectedKinds.Contains(CandidateKind.Date))
+            .ToList();
+        if (births.Count != 1 || formFields.Count(field => AsksFirstNameOnly(FieldClues.Of(field))) > 1
+            || matches[births[0]] is not { IsConfident: true, Candidate: { BornPerson.Length: > 0 } birth })
+        {
+            return;
+        }
+
+        var person = NameRecognizer.RecognizeSpan(birth.BornPerson, string.Empty, ReferenceData.Shared);
+        for (var index = 0; index < matches.Length; index++)
+        {
+            if (matches[index].IsConfident || Math.Abs(index - births[0]) > MaxFieldsFromBirth
+                || clues[index].Mentions(LabelConcepts.Birth) || !clues[index].IsAboutTheSamePersonAs(clues[births[0]]))
+            {
+                continue;
+            }
+
+            var part = person.FirstOrDefault(piece => piece.Kind is CandidateKind.FirstName or CandidateKind.LastName && clues[index].ExpectedKinds.Contains(piece.Kind));
+            if (part is not null)
+            {
+                matches[index] = matches[index] with
+                {
+                    Candidate = birth with { Value = part.Value, Kind = part.Kind, Label = string.Empty },
+                    IsConfident = true,
+                    Score = Math.Max(matches[index].Score, FieldMatcher.ConfidenceThreshold),
+                    Reason = string.Empty,
+                };
+            }
+        }
+    }
+
     private static bool AsksFirstNameOnly(FieldClues clues)
     {
         return clues.ExpectedKinds.Contains(CandidateKind.FirstName);
@@ -293,7 +354,7 @@ public static partial class FormMatcher
     private static void SplitAddresses(FieldMatch[] matches, FieldClues[] clues, List<FieldClues> formClues)
     {
         var formAsksPostalCode = formClues.Exists(clue => clue.Mentions(LabelConcepts.PostalCode));
-        var formAsksCommune = formClues.Exists(clue => clue.ExpectedKinds.Contains(CandidateKind.City) && !clue.Mentions(LabelConcepts.Address));
+        var formAsksCommune = formClues.Exists(clue => IsCommuneOfAnAddress(clue));
         if (!formAsksPostalCode || !formAsksCommune)
         {
             return;
@@ -310,7 +371,7 @@ public static partial class FormMatcher
 
             matches[index] = matches[index] with { Candidate = address with { Value = end.Groups["street"].Value.Trim() } };
             FillFromAddress(matches, clues, address, end.Groups["postalCode"].Value, CandidateKind.Number, clue => clue.Mentions(LabelConcepts.PostalCode));
-            FillFromAddress(matches, clues, address, end.Groups["commune"].Value.Trim(), CandidateKind.City, clue => clue.ExpectedKinds.Contains(CandidateKind.City) && !clue.Mentions(LabelConcepts.Address));
+            FillFromAddress(matches, clues, address, end.Groups["commune"].Value.Trim(), CandidateKind.City, IsCommuneOfAnAddress);
         }
     }
 
@@ -358,7 +419,7 @@ public static partial class FormMatcher
 
         for (var index = 0; index < matches.Length; index++)
         {
-            if (index != postalCodeIndex && clues[index].Mentions(LabelConcepts.City) && !clues[index].Mentions(LabelConcepts.Address)
+            if (index != postalCodeIndex && clues[index].Mentions(LabelConcepts.City) && !clues[index].Mentions(LabelConcepts.Address) && !clues[index].Mentions(LabelConcepts.Birth)
                 && matches[index] is { IsConfident: true, Candidate: { Kind: CandidateKind.City } commune })
             {
                 matches[index] = matches[index] with { IsConfident = false, Reason = MatchReasons.CommuneOfUnsureAddress(commune) };
@@ -388,7 +449,7 @@ public static partial class FormMatcher
             {
                 postalCodeIndex = postalCodeIndex < 0 ? index : postalCodeIndex;
             }
-            else if (clues[index].Mentions(LabelConcepts.City))
+            else if (clues[index].Mentions(LabelConcepts.City) && !clues[index].Mentions(LabelConcepts.Birth))
             {
                 communeIndex = communeIndex < 0 ? index : communeIndex;
             }
@@ -428,7 +489,7 @@ public static partial class FormMatcher
 
         for (var index = 0; index < matches.Length; index++)
         {
-            if (matches[index].IsConfident || !clues[index].Mentions(LabelConcepts.City) || clues[index].Mentions(LabelConcepts.PostalCode))
+            if (matches[index].IsConfident || !clues[index].Mentions(LabelConcepts.City) || clues[index].Mentions(LabelConcepts.PostalCode) || clues[index].Mentions(LabelConcepts.Birth))
             {
                 continue;
             }

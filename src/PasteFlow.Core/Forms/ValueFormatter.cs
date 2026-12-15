@@ -91,6 +91,13 @@ public static partial class ValueFormatter
         }
 
         var unit = measure.Groups["unit"].Value;
+
+        // « Kilométrage inscrit au compteur » already says the unit: the field takes the number alone, « 87300 »
+        if (unit == "km" && format.Contains("kilométrage", StringComparison.OrdinalIgnoreCase) && !format.Contains("km", StringComparison.OrdinalIgnoreCase))
+        {
+            return WithoutSpaces(measure.Groups["number"].Value);
+        }
+
         var shown = format.Replace("m2", "m²", StringComparison.Ordinal).Replace("m3", "m³", StringComparison.Ordinal);
         return shown.Contains(unit.Replace("m2", "m²", StringComparison.Ordinal).Replace("m3", "m³", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase)
             ? (format.Contains("sans espace", StringComparison.OrdinalIgnoreCase) ? WithoutSpaces(measure.Groups["number"].Value) : measure.Groups["number"].Value)

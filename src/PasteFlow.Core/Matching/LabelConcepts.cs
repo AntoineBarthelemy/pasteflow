@@ -166,12 +166,22 @@ public static partial class LabelConcepts
     /// </summary>
     public const string Claimed = "claimed";
 
+    /// <summary>
+    /// The signature of a document: « Date de signature », « Mandat signé le ».
+    /// </summary>
+    public const string Signature = "signature";
+
+    /// <summary>
+    /// The identification number of a vehicle: « VIN », « (E) Numéro d'identification du véhicule ».
+    /// </summary>
+    public const string VehicleNumber = "vin";
+
     private static readonly Dictionary<string, string> Synonyms = BuildSynonyms(new Dictionary<string, string[]>
     {
         [Email] = new[] { "email", "mail", "courriel", "emails", "electronique" },
         [Phone] = new[] { "telephone", "tel", "phone", "mobile", "portable", "gsm", "cellulaire", "fixe" },
-        [Name] = new[] { "nom", "name", "surname", "lastname" },
-        [FirstName] = new[] { "prenom", "firstname", "forename", "given" },
+        [Name] = new[] { "nom", "noms", "name", "surname", "lastname" },
+        [FirstName] = new[] { "prenom", "prenoms", "firstname", "forename", "given" },
         [Address] = new[] { "rue", "street", "voie" },
         [City] = new[] { "ville", "city", "town", "commune", "localite", "lieu", "place", "endroit" },
         [PostalCode] = new[] { "postal", "cp", "zip", "postcode", "zipcode" },
@@ -196,6 +206,7 @@ public static partial class LabelConcepts
         [Sex] = new[] { "sexe", "genre", "civilite", "sex", "gender" },
         [Letter] = new[] { "lettre", "courrier", "letter" },
         [Claimed] = new[] { "reclame", "reclamee", "reclames", "reclamees", "reclamer", "regler", "demeure" },
+        [Signature] = new[] { "signature", "signe", "signee", "signes", "signees" },
         [Former] = new[] { "ancien", "ancienne", "anciens", "anciennes", "precedent", "precedente", "old", "former", "previous" },
     });
 
@@ -370,6 +381,12 @@ public static partial class LabelConcepts
             {
                 _ = concepts.Add(concept);
             }
+        }
+
+        // « N° d'identification (VIN) » and « Numéro d'identification du véhicule » name the same number
+        if (words.Contains("identification") && (concepts.Contains(VehicleNumber) || words.Contains("vehicule")))
+        {
+            return new HashSet<string>(StringComparer.Ordinal) { VehicleNumber };
         }
 
         // "Adresse mail" talks about an email, "adresse postale" or "adresse" alone about a postal address
@@ -608,6 +625,43 @@ public static partial class LabelConcepts
     }
 
     /// <summary>
+    /// Gets what is left of a label about a person once the words of names, birth and dates are put aside.
+    /// </summary>
+    /// <param name="concepts">The concepts of the label.</param>
+    /// <returns>The other concepts, such as the role « salarie ».</returns>
+    public static IReadOnlySet<string> SubjectOf(IReadOnlySet<string> concepts)
+    {
+        ArgumentNullException.ThrowIfNull(concepts);
+
+        return concepts.Where(concept => concept != Date && !PersonNameConcepts.Contains(concept)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Tells whether a phone number can go to a field that asks for one kind of line only: « Téléphone portable » never
+    /// takes a French landline, nor « Téléphone fixe » a mobile.
+    /// </summary>
+    /// <param name="label">The label of the field.</param>
+    /// <param name="phone">The phone number.</param>
+    /// <returns><see langword="false"/> if the number is known to be of the other kind; otherwise <see langword="true"/>.</returns>
+    public static bool AcceptsPhone(string label, string phone)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(phone);
+
+        var words = Words(label);
+        var asksMobile = words.Exists(word => word is "portable" or "mobile" or "gsm" or "cellulaire");
+        var asksLandline = words.Exists(word => word is "fixe" or "domicile" or "bureau" or "professionnel");
+        var line = FrenchPhone().Match(phone);
+        if (asksMobile == asksLandline || !line.Success)
+        {
+            return true;
+        }
+
+        var isMobile = line.Groups["line"].Value is "6" or "7";
+        return asksMobile ? isMobile : !isMobile || !words.Contains("fixe");
+    }
+
+    /// <summary>
     /// Measures how much two sets of concepts overlap.
     /// </summary>
     /// <param name="first">The first set of concepts.</param>
@@ -725,6 +779,7 @@ public static partial class LabelConcepts
         // « Prénom(s) », « Assuré(e) », « Né (e) le » ask for the same as without the mark; « s'il y a lieu » and « le cas
         // échéant » say when to fill, never what: « Nom … suivi du nom d'usage, s'il y a lieu » is not a place (14/12/2026)
         normalized = GenderOrPluralMark().Replace(normalized, string.Empty);
+        normalized = DocumentCode().Replace(normalized, string.Empty);
         normalized = WhenToFill().Replace(normalized, " ");
         normalized = FollowedBy().Replace(normalized, " ");
 
@@ -775,7 +830,14 @@ public static partial class LabelConcepts
     [GeneratedRegex(@" ?\((?:e|s|es|x|ne|le)\)", RegexOptions.CultureInvariant)]
     private static partial Regex GenderOrPluralMark();
 
-    [GeneratedRegex(@"\b(?:s['’ ]?il y a lieu|le cas echeant)\b", RegexOptions.CultureInvariant)]
+    // The code of the registration certificate before a label: « (E) Numéro… », « (D.1 Marque) »
+    [GeneratedRegex(@"^\s*\([a-z](?:\.\d+)*[) ]", RegexOptions.CultureInvariant)]
+    private static partial Regex DocumentCode();
+
+    [GeneratedRegex(@"^\s*(?:0|(?:\+|00)33[ .\-]?(?:\(0\)[ .\-]?)?)(?<line>[1-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex FrenchPhone();
+
+    [GeneratedRegex(@"\b(?:s['’ ]?il y a lieu|le cas echeant|si differente?s?)\b", RegexOptions.CultureInvariant)]
     private static partial Regex WhenToFill();
 
     [GeneratedRegex(@"\bsuivie? (?:du|de|des) (?=nom)", RegexOptions.CultureInvariant)]

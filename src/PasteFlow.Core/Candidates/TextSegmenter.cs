@@ -31,6 +31,7 @@ public static partial class TextSegmenter
     private const int SocialSecurityLength = 15;
     private const int SocialSecurityBodyLength = 13;
     private const string SocialSecurityKeyLabel = "Clé";
+    private const string BirthPlaceLabel = "Lieu de naissance";
 
     private static readonly HashSet<CandidateKind> PersonKinds = new() { CandidateKind.FirstName, CandidateKind.LastName, CandidateKind.FullName };
 
@@ -61,6 +62,7 @@ public static partial class TextSegmenter
         (MeasureRegex, CandidateKind.Measure),
         (ReferenceRegex, CandidateKind.Reference),
         (NumberRegex, CandidateKind.Number),
+        (CollectiveAgreementRegex, CandidateKind.Text),
     };
 
     /// <summary>
@@ -86,6 +88,7 @@ public static partial class TextSegmenter
 
         var pieces = new List<TextPiece>();
         var pendingLabel = string.Empty;
+        var personAbove = string.Empty;
         foreach (var line in text.Split(LineBreaks, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(WithoutListMarker).SelectMany(SplitPairs))
         {
             if (IsLabelOnly(line))
@@ -102,7 +105,17 @@ public static partial class TextSegmenter
                 continue;
             }
 
-            pieces.AddRange(SegmentLine(line, pendingLabel, data));
+            var linePieces = SegmentLine(line, pendingLabel, data);
+
+            // « Demandeuse : Mme Camille Perrot, née Vidal », then « Née le 17/05/1991 » alone on the next line
+            if (personAbove.Length > 0 && BornLineRegex().IsMatch(line))
+            {
+                linePieces = linePieces.Select(piece => piece.Kind == CandidateKind.Date && BornLineRegex().IsMatch(piece.Label + " ") ? piece with { BornPerson = personAbove } : piece).ToList();
+            }
+
+            var people = linePieces.Where(piece => piece.Kind == CandidateKind.FullName).Select(piece => piece.Value).Distinct(StringComparer.Ordinal).ToList();
+            personAbove = people.Count == 1 ? people[0] : string.Empty;
+            pieces.AddRange(linePieces);
             pendingLabel = string.Empty;
         }
 
@@ -233,6 +246,12 @@ public static partial class TextSegmenter
 
                     var label = CleanLabel(before);
 
+                    // « Atelier Vitrail Champagne SAS, ICS FR44ZZZ123456 » : the acronym just before the value names it alone
+                    if (AcronymLabelRegex().Match(label) is { Success: true } acronym)
+                    {
+                        label = acronym.Groups["acronym"].Value;
+                    }
+
                     // « Arrêt du 18/11/2026 au 29/11/2026 » : the first date is the start of the period, the second its end
                     if (kind == CandidateKind.Date && previousEnd > 0 && IsPeriodEnd(label)
                         && pieces.FindLastIndex(piece => piece.Kind != CandidateKind.Text) is var startIndex and >= 0
@@ -264,7 +283,16 @@ public static partial class TextSegmenter
                         CandidateKind.Reference when SpacedVatRegex().IsMatch(value) => value.Replace(" ", string.Empty, StringComparison.Ordinal),
                         _ => value,
                     };
-                    pieces.Add(Piece(pieceValue, kind, label.Length > 0 || previousEnd > 0 ? label : contextLabel));
+                    pieces.Add(Piece(pieceValue, kind, label.Length > 0 || previousEnd > 0 ? label : contextLabel) with
+                    {
+                        BornPerson = kind == CandidateKind.Date ? BornPersonIn(before, data) : string.Empty,
+                    });
+
+                    // « né le 19/11/1992 à Châlons-en-Champagne » : the commune after a date of birth is the place of birth
+                    if (kind == CandidateKind.Date && BirthPlaceIn(before, line[(start + value.Length)..], data) is { } birthPlace)
+                    {
+                        pieces.Add(Piece(birthPlace, CandidateKind.City, BirthPlaceLabel));
+                    }
 
                     // The key of a social security number is often asked in a box of its own
                     if (kind == CandidateKind.Number && pieceValue.Length == SocialSecurityLength && SensitiveFormats.IsFrenchSocialSecurityNumber(pieceValue))
@@ -276,7 +304,7 @@ public static partial class TextSegmenter
 
                     if (kind == CandidateKind.Number && ValueValidator.IsFrenchPostalCode(value)
                         && NameRecognizer.CommuneNextToPostalCode(before, value, line[previousEnd..], data) is { } commune
-                        && FitsLabel(CandidateKind.City, contextLabel))
+                        && (FitsLabel(CandidateKind.City, contextLabel) || LabelConcepts.From(contextLabel).Contains(LabelConcepts.Address)))
                     {
                         pieces.Add(Piece(commune, CandidateKind.City, contextLabel));
                     }
@@ -403,6 +431,35 @@ public static partial class TextSegmenter
         return end >= 0 && address.EndsWith('.') ? address[..^1] : address;
     }
 
+    private static string BornPersonIn(string before, ReferenceData data)
+    {
+        var born = BornPersonRegex().Match(before);
+        return born.Success
+            ? NameRecognizer.RecognizeSpan(born.Groups["person"].Value, string.Empty, data).FirstOrDefault(piece => piece.Kind == CandidateKind.FullName)?.Value ?? string.Empty
+            : string.Empty;
+    }
+
+    private static string? BirthPlaceIn(string before, string after, ReferenceData data)
+    {
+        if (!BornRegex().IsMatch(before) || BirthPlaceRegex().Match(after) is not { Success: true } place)
+        {
+            return null;
+        }
+
+        // The longest run of words that is a commune: « à Reims et domicilié… » gives « Reims »
+        var words = place.Groups["place"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (var count = words.Length; count > 0; count--)
+        {
+            var name = string.Join(' ', words.Take(count));
+            if (data.IsCommune(name))
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
+
     private static string WithRole(string role, string label)
     {
         return label.Length == 0 || label.Contains(role, StringComparison.Ordinal) ? (label.Length == 0 ? role : label) : $"{role} : {label}";
@@ -490,6 +547,14 @@ public static partial class TextSegmenter
                 positions[piece.Value] = unique.Count;
                 unique.Add(piece);
             }
+            else if (piece.Kind == CandidateKind.City && (piece.Label == BirthPlaceLabel) != (unique[position].Label == BirthPlaceLabel))
+            {
+                // Born and living in the same commune: the place of birth and the commune of the address are two pieces
+                if (!unique.Exists(kept => kept.Value == piece.Value && kept.Label == piece.Label))
+                {
+                    unique.Add(piece);
+                }
+            }
             else if (piece.Kind != CandidateKind.Text && piece.Label.Length > 0 && unique[position].Label.Length > 0
                 && !string.Equals(unique[position].Label, piece.Label, StringComparison.Ordinal)
                 && !unique.Exists(kept => kept.Value == piece.Value && kept.Label == piece.Label))
@@ -506,6 +571,25 @@ public static partial class TextSegmenter
 
         return unique;
     }
+
+    // The number of a collective agreement, always 4 digits: « IDCC 1486 », « IDCC : 1486 »
+    [GeneratedRegex(@"(?<=\bIDCC\s?(?:n°\s?|:\s?)?)\d{4}(?!\d)", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    private static partial Regex CollectiveAgreementRegex();
+
+    [GeneratedRegex(@",\s*(?<acronym>[A-Z]{3,6})$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    private static partial Regex AcronymLabelRegex();
+
+    [GeneratedRegex(@"\b[Nn]ée?\s+le\s*$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    private static partial Regex BornRegex();
+
+    [GeneratedRegex(@"^Née?\s+le\s", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    private static partial Regex BornLineRegex();
+
+    [GeneratedRegex(@"(?<![\p{L}'’\-]|\p{Lu}[\p{L}'’\-]*\s)(?<person>(?:\p{Lu}[\p{L}'’\-]+\s){1,3}\p{Lu}[\p{L}'’\-]+)\s*[,(]?\s*née?\s+le\s*$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    private static partial Regex BornPersonRegex();
+
+    [GeneratedRegex(@"^\s+à\s+(?<place>\p{Lu}[\p{L}'’\- ]{1,60})", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    private static partial Regex BirthPlaceRegex();
 
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex EmailRegex();

@@ -88,6 +88,7 @@ public sealed class ValueFormatterTests
     [Theory]
     [InlineData("en km, sans espace", "128450")]
     [InlineData("en km", "128 450")]
+    [InlineData("", "128450")]
     public void Adapt_MeasureWithThousands_KeepsTheWholeNumber(string hint, string expected)
     {
         Assert.Equal(expected, ValueFormatter.Adapt("128 450 km", CandidateKind.Measure, Field("Kilométrage", hint)));

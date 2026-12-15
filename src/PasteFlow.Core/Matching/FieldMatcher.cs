@@ -254,7 +254,7 @@ public static class FieldMatcher
         // A value found several times keeps its best score: it is one choice, not several
         return eligible
             .Select(candidate => (Candidate: candidate, Score: Score(candidate, clues, distinctValuesByKind, pointedValues, isRoleNamed || addressees.Contains(candidate.Value))))
-            .Where(scored => scored.Score > 0 && (!takenValues.Contains(scored.Candidate.Value) || HasOwnLabel(scored.Candidate, clues, takenValues)))
+            .Where(scored => scored.Score > 0 && (!takenValues.Contains(scored.Candidate.Value) || HasOwnLabel(scored.Candidate, clues, takenValues) || IsOtherUseOfACommune(scored.Candidate, takenValues)))
             .GroupBy(scored => scored.Candidate.Value, StringComparer.Ordinal)
             .Select(group => group.MaxBy(scored => scored.Score))
             .OrderByDescending(scored => scored.Score)
@@ -277,6 +277,19 @@ public static class FieldMatcher
 
         // The address behind a link only goes where a link is expected; elsewhere, the text of the link is the value
         if (candidate.IsLinkAddress && !expectedKinds.Contains(CandidateKind.Url))
+        {
+            return false;
+        }
+
+        // « Téléphone portable » took the landline of the signature when no mobile was recognized (seen on 15/12/2026)
+        if (candidate.Kind == CandidateKind.Phone && !clues.AcceptsPhone(candidate.Value))
+        {
+            return false;
+        }
+
+        // The commune of an address is not a place of birth, nor the other way round
+        if (candidate.Kind == CandidateKind.City
+            && NamesABirth(candidate.Label) != clues.Mentions(LabelConcepts.Birth))
         {
             return false;
         }
@@ -342,6 +355,20 @@ public static class FieldMatcher
             && takenValues.Any(taken => taken.StartsWith(prefix, StringComparison.Ordinal))
             && !takenValues.Contains(TakenUnder(candidate))
             && clues.Similarity(LabelConcepts.From(candidate.Label)) >= OwnLabelSimilarity;
+    }
+
+    // Born and living in Épernay: the place of birth does not take the commune away from the address, nor the other way
+    private static bool IsOtherUseOfACommune(Candidate candidate, IReadOnlySet<string> takenValues)
+    {
+        var prefix = $"{candidate.Value}{TakenSeparator}";
+        var takenLabels = takenValues.Where(taken => taken.StartsWith(prefix, StringComparison.Ordinal)).Select(taken => taken[prefix.Length..]).ToList();
+        return candidate.Kind == CandidateKind.City && takenLabels.Count > 0
+            && takenLabels.TrueForAll(label => NamesABirth(label) != NamesABirth(candidate.Label));
+    }
+
+    private static bool NamesABirth(string label)
+    {
+        return LabelConcepts.From(label).Contains(LabelConcepts.Birth);
     }
 
     // A letter opened by a bare « Madame, » or « Monsieur, » is sent to the person named with that title above it:

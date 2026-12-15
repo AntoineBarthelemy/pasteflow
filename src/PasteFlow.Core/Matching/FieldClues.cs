@@ -20,6 +20,8 @@ public sealed partial class FieldClues
     private readonly IReadOnlySet<string>[] _conceptSets;
     private readonly string? _headConcept;
     private readonly IReadOnlySet<string> _labelConcepts;
+    private string _label = string.Empty;
+    private IReadOnlySet<string> _acronym = new HashSet<string>(StringComparer.Ordinal);
     private IReadOnlySet<string> _mainConcepts = new HashSet<string>(StringComparer.Ordinal);
 
     private FieldClues(IReadOnlySet<string>[] conceptSets, IReadOnlySet<CandidateKind> expectedKinds, bool isConfirmation, bool asksForNumber, string? headConcept, IReadOnlySet<string> labelConcepts)
@@ -106,6 +108,8 @@ public sealed partial class FieldClues
         return new FieldClues(conceptSets, expectedKinds, isConfirmation, asksForNumber, LabelConcepts.HeadConcept(field.Label), labelConcepts)
         {
             _mainConcepts = mainConcepts,
+            _label = field.Label,
+            _acronym = LabelConcepts.From(AcronymRegex().Match(field.Label).Groups["acronym"].Value),
         };
     }
 
@@ -119,6 +123,29 @@ public sealed partial class FieldClues
         ArgumentNullException.ThrowIfNull(concept);
 
         return _conceptSets.Any(concepts => concepts.Contains(concept));
+    }
+
+    /// <summary>
+    /// Tells whether the field can take a phone number: « Téléphone portable » never takes a French landline.
+    /// </summary>
+    /// <param name="phone">The phone number.</param>
+    /// <returns><see langword="true"/> if the number may go to the field.</returns>
+    public bool AcceptsPhone(string phone)
+    {
+        return LabelConcepts.AcceptsPhone(_label, phone);
+    }
+
+    /// <summary>
+    /// Tells whether the field asks for the same thing as another one about the same person, the names and the birth
+    /// aside: « Nom du salarié » and « Date de naissance du salarié », not « Prénom du parent ».
+    /// </summary>
+    /// <param name="other">The clues of the other field.</param>
+    /// <returns><see langword="true"/> if both fields are about the same person.</returns>
+    public bool IsAboutTheSamePersonAs(FieldClues other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        return LabelConcepts.SubjectOf(_mainConcepts).SetEquals(LabelConcepts.SubjectOf(other._mainConcepts));
     }
 
     /// <summary>
@@ -191,6 +218,12 @@ public sealed partial class FieldClues
         if (_conceptSets.Length == 0)
         {
             return 0;
+        }
+
+        // « Identifiant créancier SEPA (ICS) » is named by its acronym alone: « ICS FR44ZZZ123456 »
+        if (_acronym.Count > 0 && _acronym.SetEquals(labelConcepts))
+        {
+            return 1;
         }
 
         // A free text field answered by a shorter label made of its own words, its main word first: « Motif » for
@@ -285,6 +318,9 @@ public sealed partial class FieldClues
 
     [GeneratedRegex(@"\bhh?\s?[:h]\s?mm\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeoutMilliseconds)]
     private static partial Regex TimePatternRegex();
+
+    [GeneratedRegex(@"\((?<acronym>[A-Z]{3,6})\)", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+    private static partial Regex AcronymRegex();
 
     [GeneratedRegex(@"\([^()]*\)", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex BracketsRegex();

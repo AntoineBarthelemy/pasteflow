@@ -621,6 +621,107 @@ public sealed class FormMatcherTests
         Assert.False(matches[1].IsConfident && matches[1].Candidate?.Value != "Nathalie", $"Prénom(s) : {matches[1].Candidate?.Value}");
     }
 
+    [Theory]
+    [InlineData("Téléphone portable", "Isabelle Renard\n03 26 47 21 85", "03 26 47 21 85")]
+    [InlineData("Téléphone fixe", "Isabelle Renard\n06 47 21 85 39", "06 47 21 85 39")]
+    public async Task MatchAll_OnlyAPhoneOfTheOtherKind_IsNeverWritten(string label, string text, string other)
+    {
+        var match = Assert.Single(await FillAsync(text, label));
+
+        Assert.False(match.IsConfident && match.Candidate?.Value == other);
+    }
+
+    [Fact]
+    public async Task MatchAll_FirstNamesInThePlural_SplitTheNameBetweenTheTwoFields()
+    {
+        var matches = await FillAsync("Donateur : M. Philippe Gaillard\nAdresse : 31 rue des Moissons, 51200 Épernay", "Nom", "Prénoms");
+
+        AssertFills(matches[0], "Gaillard");
+        AssertFills(matches[1], "Philippe");
+    }
+
+    [Fact]
+    public async Task MatchAll_PersonWrittenWithTheDateOfBirth_NamesTheSamePersonNotWhoSigns()
+    {
+        var matches = await FillAsync(
+            "Voici les éléments de la rupture conventionnelle de Thomas Lambert (né le 02/06/1990), technicien.\n\nHélène Marchal, DRH",
+            "Nom du salarié",
+            "Prénom du salarié",
+            "Date de naissance du salarié");
+
+        AssertFills(matches[0], "Lambert");
+        AssertFills(matches[1], "Thomas");
+        AssertFills(matches[2], "02/06/1990");
+    }
+
+    [Fact]
+    public async Task MatchAll_DateOfBirthOfSomeoneElse_NeverNamesThePersonOfTheForm()
+    {
+        var matches = await FillAsync(
+            "Inscription demandée pour Thomas Lambert (né le 02/06/2018).\n\nHélène Marchal\nClaire Fontaine",
+            "Nom du parent",
+            "Prénom du parent",
+            "Date de naissance de l'enfant");
+
+        Assert.False(matches[0].IsConfident && matches[0].Candidate?.Value == "Lambert");
+        Assert.False(matches[1].IsConfident && matches[1].Candidate?.Value == "Thomas");
+    }
+
+    [Fact]
+    public async Task MatchAll_PlaceOfBirthAndHome_EachTakesItsOwnCommune()
+    {
+        var matches = await FillAsync(
+            "Acheteur : Kevin Roussel, né le 19/11/1992 à Châlons-en-Champagne\nAdresse : 5 rue Saint-Jacques, 51200 Épernay",
+            "Né (e) le",
+            "à",
+            "Code postal",
+            "Commune");
+
+        AssertFills(matches[1], "Châlons-en-Champagne");
+        AssertFills(matches[2], "51200");
+        AssertFills(matches[3], "Épernay");
+    }
+
+    [Theory]
+    [InlineData("Kevin Roussel, né le 19/11/1992 à Épernay\n5 rue Saint-Jacques\n51200 Épernay")]
+    [InlineData("Kevin Roussel\n5 rue Saint-Jacques\n51200 Épernay\nNé le 19/11/1992 à Épernay")]
+    public async Task MatchAll_BornAndLivingInTheSameCommune_FillsBothFields(string text)
+    {
+        var matches = await FillAsync(text, "Date de naissance", "Ville de naissance", "Code postal", "Commune");
+
+        AssertFills(matches[1], "Épernay");
+        AssertFills(matches[3], "Épernay");
+    }
+
+    [Fact]
+    public async Task MatchAll_OnlyTheCommuneOfTheAddress_NeverFillsThePlaceOfBirth()
+    {
+        var matches = await FillAsync("Kevin Roussel\n5 rue Saint-Jacques\n51200 Épernay", "Date de naissance", "Ville de naissance");
+
+        Assert.False(matches[1].IsConfident);
+    }
+
+    [Fact]
+    public async Task MatchAll_LetterAAwayFromABirth_StillAsksForTheRecipientOfAMessage()
+    {
+        var matches = await FillAsync("Kevin Roussel, né le 19/11/1992 à Épernay\nkevin@roussel-famille.fr", "à", "Objet");
+
+        AssertFills(matches[0], "kevin@roussel-famille.fr");
+    }
+
+    [Theory]
+    [InlineData("IDCC", "1486")]
+    [InlineData("Identifiant créancier SEPA (ICS)", "FR44ZZZ123456")]
+    [InlineData("Date de signature", "10/12/2026")]
+    [InlineData("(E) Numéro d'identification du véhicule", "VF1RJA00468123457")]
+    [InlineData("(D.1 Marque)", "Renault")]
+    public async Task MatchAll_CodesAndAcronyms_FindTheValueTheyName(string label, string expected)
+    {
+        const string Text = "Atelier Vitrail SAS, ICS FR44ZZZ123456\nAtelier Vitrail SAS, IDCC 1486.\nMandat signé le 10/12/2026, entretien le 26/11/2026\nN° d'identification (VIN) : VF1RJA00468123457\nMarque : Renault";
+
+        AssertFills(Assert.Single(await FillAsync(Text, label)), expected);
+    }
+
     private static Candidate FromHistory(string value, CandidateKind kind, string label)
     {
         return Candidate(value, kind, label) with { SourceName = "Historique", SourceRank = 0, IsFromHistory = true };
@@ -656,12 +757,6 @@ public sealed class FormMatcherTests
         return FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, page);
     }
 
-    private static async Task<IReadOnlyList<Candidate>> FromScreen(string text)
-    {
-        var reader = new FakeWindowTextReader { Windows = new[] { new global::PasteFlow.Core.Screen.WindowText { Title = "Notes", Text = text, Rank = 1 } } };
-        return await new ScreenCandidateSource(reader).GetCandidatesAsync(CancellationToken.None);
-    }
-
     private static Candidate[] Segmented(string text)
     {
         return TextSegmenter.Segment(text).Select(piece => Candidate(piece.Value, piece.Kind, piece.Label)).ToArray();
@@ -671,5 +766,17 @@ public sealed class FormMatcherTests
     {
         Assert.True(match.IsConfident, $"Not confident, score {match.Score}");
         Assert.Equal(expectedValue, match.Candidate?.Value);
+    }
+
+    private static async Task<IReadOnlyList<FieldMatch>> FillAsync(string text, params string[] labels)
+    {
+        var fields = labels.Select((label, index) => TestFields.Text($"f{index}", label)).ToArray();
+        return FormMatcher.MatchAll(fields, await FromScreen(text), global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, new PageContext());
+    }
+
+    private static async Task<IReadOnlyList<Candidate>> FromScreen(string text)
+    {
+        var reader = new FakeWindowTextReader { Windows = new[] { new global::PasteFlow.Core.Screen.WindowText { Title = "Notes", Text = text, Rank = 1 } } };
+        return await new ScreenCandidateSource(reader).GetCandidatesAsync(CancellationToken.None);
     }
 }

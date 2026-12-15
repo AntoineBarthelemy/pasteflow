@@ -72,6 +72,12 @@ public sealed record Candidate
     public string Context { get; init; } = string.Empty;
 
     /// <summary>
+    /// Gets the person a date of birth is written for, such as "Thomas Lambert" in "Thomas Lambert (né le 02/06/1990)",
+    /// or an empty string.
+    /// </summary>
+    public string BornPerson { get; init; } = string.Empty;
+
+    /// <summary>
     /// Gets a value indicating whether the value was read from the image of a window (OCR): a character may be misread,
     /// so such a value is only proposed, never written without the user.
     /// </summary>

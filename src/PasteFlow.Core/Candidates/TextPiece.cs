@@ -19,4 +19,10 @@ public sealed record TextPiece
     /// Gets the label that introduces the value, for example "Commande n°", or an empty string if there is none.
     /// </summary>
     public required string Label { get; init; }
+
+    /// <summary>
+    /// Gets the person a date of birth is written for, such as "Thomas Lambert" in "Thomas Lambert (né le 02/06/1990)",
+    /// or an empty string.
+    /// </summary>
+    public string BornPerson { get; init; } = string.Empty;
 }

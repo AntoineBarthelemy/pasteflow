@@ -392,7 +392,7 @@ public sealed class ShortcutActivationServiceTests : IDisposable
         _candidateSource.Candidates = new[]
         {
             Labelled("06 47 21 85 39", CandidateKind.Phone, string.Empty),
-            Labelled("03 26 47 21 85", CandidateKind.Phone, string.Empty),
+            Labelled("07 26 47 21 85", CandidateKind.Phone, string.Empty),
         };
         using var service = CreateHighlightingService(formReader, highlighter);
         service.Start(Hotkey.Default);
@@ -400,7 +400,7 @@ public sealed class ShortcutActivationServiceTests : IDisposable
         _listener.SimulatePress();
 
         Assert.Equal(
-            new[] { "0647218539", "0326472185" },
+            new[] { "0647218539", "0726472185" },
             Assert.Single(highlighter.HighlightedFields).Suggestions.Select(suggestion => suggestion.Value));
     }
 
