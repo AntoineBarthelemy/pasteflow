@@ -722,6 +722,56 @@ public sealed class FormMatcherTests
         AssertFills(Assert.Single(await FillAsync(Text, label)), expected);
     }
 
+    [Theory]
+    [InlineData("Donateur : M. Philippe Gaillard\nAdresse : 31 rue des Moissons, 51200 Épernay", true)]
+    [InlineData("Donateur : M. Philippe Gaillard\nAdresse de facturation : 31 rue des Moissons, 51200 Épernay", false)]
+    [InlineData("Donateur : M. Philippe Gaillard\nTrésorière : Mme Claire Fontaine\nAdresse : 31 rue des Moissons, 51200 Épernay", false)]
+    public void MatchAll_TwoAddresses_TakesTheOneWrittenUnderThePersonOfTheForm(string donor, bool isFilled)
+    {
+        var matches = MatchAddress(donor, "Nom", "Prénoms", "Code postal", "Commune");
+
+        Assert.Equal(isFilled, matches[2].IsConfident);
+        Assert.Equal(isFilled, matches[3].IsConfident);
+        if (isFilled)
+        {
+            AssertFills(matches[2], "51200");
+            AssertFills(matches[3], "Épernay");
+        }
+    }
+
+    [Theory]
+    [InlineData("Nom", "Prénoms", "Code postal de livraison", "Commune de livraison")]
+    [InlineData("Nom", "Prénoms", "Employeur", "Code postal", "Commune")]
+    [InlineData("Téléphone", "Code postal", "Commune")]
+    public void MatchAll_TwoAddresses_FormThatMayAskAnotherPlace_LeavesThemToTheUser(params string[] labels)
+    {
+        var matches = MatchAddress("Donateur : M. Philippe Gaillard\nAdresse : 31 rue des Moissons, 51200 Épernay", labels);
+
+        Assert.False(matches[^2].IsConfident);
+        Assert.False(matches[^1].IsConfident);
+    }
+
+    [Theory]
+    [InlineData("8. Collecteur-transporteur", "Transports Maillard SAS")]
+    [InlineData("Bordereau de suivi", null)]
+    public void MatchAll_NameNextToACompanyNumber_NeverTakesThePersonToContact(string title, string? expected)
+    {
+        var fields = new[] { TestFields.Text("siren", "N° SIREN"), TestFields.Text("nom", "NOM"), TestFields.Text("contact", "Personne à contacter") };
+        var candidates = Segmented("Producteur : Imprimerie Desrousseaux SARL, 18 rue du Port, 51000 Châlons-en-Champagne\nTransporteur : Transports Maillard SAS, 7 avenue de l'Yser, 51100 Reims\nContact : Karim Belaïd, 03 26 48 71 95");
+        var matches = FormMatcher.MatchAll(fields, candidates, global::PasteFlow.Core.Reference.ReferenceData.Shared, MatchingOptions.Balanced, fields, new PageContext { Title = title });
+
+        Assert.Equal(expected, matches[1].IsConfident ? matches[1].Candidate?.Value : null);
+    }
+
+    private static IReadOnlyList<FieldMatch> MatchAddress(string person, params string[] labels)
+    {
+        var fields = labels.Select((label, index) => TestFields.Text($"champ{index}", label)).ToArray();
+        var candidates = TextSegmenter.Segment("Association Les Amis du Vitrail\n4 place Royale, 51100 Reims\n\n" + person)
+            .Select(piece => Candidate(piece.Value, piece.Kind, piece.Label) with { AddressPerson = piece.AddressPerson, BornPerson = piece.BornPerson })
+            .ToArray();
+        return FormMatcher.MatchAll(fields, candidates);
+    }
+
     private static Candidate FromHistory(string value, CandidateKind kind, string label)
     {
         return Candidate(value, kind, label) with { SourceName = "Historique", SourceRank = 0, IsFromHistory = true };

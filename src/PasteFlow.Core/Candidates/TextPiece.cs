@@ -25,4 +25,10 @@ public sealed record TextPiece
     /// or an empty string.
     /// </summary>
     public string BornPerson { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets the person whose address the value is part of, written on the line just above « Adresse : … », such as
+    /// "Philippe Gaillard", or an empty string.
+    /// </summary>
+    public string AddressPerson { get; init; } = string.Empty;
 }

@@ -78,6 +78,12 @@ public sealed record Candidate
     public string BornPerson { get; init; } = string.Empty;
 
     /// <summary>
+    /// Gets the person whose address the value is part of, written on the line just above « Adresse : … », such as
+    /// "Philippe Gaillard", or an empty string.
+    /// </summary>
+    public string AddressPerson { get; init; } = string.Empty;
+
+    /// <summary>
     /// Gets a value indicating whether the value was read from the image of a window (OCR): a character may be misread,
     /// so such a value is only proposed, never written without the user.
     /// </summary>

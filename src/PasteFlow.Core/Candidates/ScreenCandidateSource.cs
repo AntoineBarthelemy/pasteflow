@@ -104,6 +104,7 @@ public sealed class ScreenCandidateSource : ICandidateSource, IScreenTextSource
             Kind = piece.Kind,
             Label = piece.Label,
             BornPerson = piece.BornPerson,
+            AddressPerson = piece.AddressPerson,
             SourceName = window.Title,
             SourceRank = window.Rank,
             IsReadFromImage = window.IsReadFromImage,

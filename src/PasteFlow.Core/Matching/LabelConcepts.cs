@@ -178,7 +178,7 @@ public static partial class LabelConcepts
 
     private static readonly Dictionary<string, string> Synonyms = BuildSynonyms(new Dictionary<string, string[]>
     {
-        [Email] = new[] { "email", "mail", "courriel", "emails", "electronique" },
+        [Email] = new[] { "email", "mail", "mel", "courriel", "emails", "electronique" },
         [Phone] = new[] { "telephone", "tel", "phone", "mobile", "portable", "gsm", "cellulaire", "fixe" },
         [Name] = new[] { "nom", "noms", "name", "surname", "lastname" },
         [FirstName] = new[] { "prenom", "prenoms", "firstname", "forename", "given" },
@@ -325,6 +325,7 @@ public static partial class LabelConcepts
         "signataire", "representant", "representante", "tuteur", "tutrice", "expediteur", "expeditrice",
         "remettant", "remettante", "transporteur", "transporteurs", "destinataire", "destinataires",
         "acquereur", "acquereurs", "acquereuse", "cedant", "cedante",
+        "demandeur", "demandeuse", "demanderesse", "defendeur", "defenderesse",
     };
 
     // Two words for the same party of a sale: the form of the ANTS says « acquéreur », the notes say « acheteuse »
@@ -332,6 +333,8 @@ public static partial class LabelConcepts
     {
         ["acquereur"] = "acheteur",
         ["cedant"] = "vendeur",
+        ["demanderesse"] = "demandeur",
+        ["defenderesse"] = "defendeur",
     };
 
     private static readonly HashSet<string> PersonNameConcepts = new(StringComparer.Ordinal)

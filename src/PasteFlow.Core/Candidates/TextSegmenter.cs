@@ -89,6 +89,7 @@ public static partial class TextSegmenter
         var pieces = new List<TextPiece>();
         var pendingLabel = string.Empty;
         var personAbove = string.Empty;
+        var personOnlyAbove = string.Empty;
         foreach (var line in text.Split(LineBreaks, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(WithoutListMarker).SelectMany(SplitPairs))
         {
             if (IsLabelOnly(line))
@@ -113,8 +114,18 @@ public static partial class TextSegmenter
                 linePieces = linePieces.Select(piece => piece.Kind == CandidateKind.Date && BornLineRegex().IsMatch(piece.Label + " ") ? piece with { BornPerson = personAbove } : piece).ToList();
             }
 
+            // « Donateur : M. Philippe Gaillard », then « Adresse : 31 rue des Moissons, 51200 Épernay » on the next line
+            if (personOnlyAbove.Length > 0 && PlainAddressLineRegex().IsMatch(line))
+            {
+                var resident = personOnlyAbove;
+                linePieces = linePieces.Select(piece => piece with { AddressPerson = resident }).ToList();
+            }
+
             var people = linePieces.Where(piece => piece.Kind == CandidateKind.FullName).Select(piece => piece.Value).Distinct(StringComparer.Ordinal).ToList();
             personAbove = people.Count == 1 ? people[0] : string.Empty;
+
+            // « Kevin Roussel, Garage Martin SARL »: the address below may be the one of the company
+            personOnlyAbove = linePieces.Exists(piece => piece.Kind == CandidateKind.Company) ? string.Empty : personAbove;
             pieces.AddRange(linePieces);
             pendingLabel = string.Empty;
         }
@@ -587,6 +598,9 @@ public static partial class TextSegmenter
 
     [GeneratedRegex(@"(?<![\p{L}'’\-]|\p{Lu}[\p{L}'’\-]*\s)(?<person>(?:\p{Lu}[\p{L}'’\-]+\s){1,3}\p{Lu}[\p{L}'’\-]+)\s*[,(]?\s*née?\s+le\s*$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex BornPersonRegex();
+
+    [GeneratedRegex(@"^(?:Adresse|Domicile|Demeurant)(?:\s+postale)?\s*:", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 1000)]
+    private static partial Regex PlainAddressLineRegex();
 
     [GeneratedRegex(@"^\s+à\s+(?<place>\p{Lu}[\p{L}'’\- ]{1,60})", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
     private static partial Regex BirthPlaceRegex();

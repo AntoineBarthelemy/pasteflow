@@ -8,6 +8,7 @@ public sealed class LabelConceptsTests
     [Theory]
     [InlineData("Email", LabelConcepts.Email)]
     [InlineData("E-mail", LabelConcepts.Email)]
+    [InlineData("Mél", LabelConcepts.Email)]
     [InlineData("COURRIEL", LabelConcepts.Email)]
     [InlineData("Adresse mail", LabelConcepts.Email)]
     [InlineData("Adresse-mail", LabelConcepts.Email)]

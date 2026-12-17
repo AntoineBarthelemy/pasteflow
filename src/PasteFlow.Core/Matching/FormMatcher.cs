@@ -121,8 +121,11 @@ public static partial class FormMatcher
 
         // « Informations sur l'acquéreur » above « Prénom »: the first name of the buyer, when the screen says who buys
         var pageRole = LabelConcepts.SingleRoleOf(page.Title) ?? LabelConcepts.SingleRoleOf(TextAboveTheForm(page, formFields.Concat(fields)));
+
+        // « N° SIREN » next to « NOM »: the name of a company, or of whoever has the role of the page
+        var isAboutACompany = !firstNameAskedApart && formFields.Concat(fields).Any(field => AsksCompanyNumber(FieldClues.Of(field)));
         var clues = fields
-            .Select(field => FieldClues.Of(WithRoleOfThePage(WithPlaceOfBirth(field, formFields), pageRole, candidates, firstNameAskedApart), firstNameAskedApart))
+            .Select(field => FieldClues.Of(WithRoleOfThePage(WithPlaceOfBirth(field, formFields), pageRole, candidates, firstNameAskedApart || isAboutACompany), firstNameAskedApart))
             .ToArray();
 
         // The screen comes first, then the profile for the fields about the user; the history only fills the gaps left
@@ -165,6 +168,10 @@ public static partial class FormMatcher
         }
 
         NameThePersonBornThatDay(matches, clues, formFields);
+        if (isAboutACompany && screenCandidates.Exists(candidate => candidate.Kind == CandidateKind.Company))
+        {
+            LeavePersonInTheNameOfACompany(matches, clues);
+        }
 
         if (profileCandidates.Count > 0)
         {
@@ -179,6 +186,7 @@ public static partial class FormMatcher
         SplitAddresses(matches, clues, formFields.Concat(fields).Select(FieldClues.Of).ToList());
         CheckPostalCodeAndCommune(matches, clues, data);
         LeaveCommuneOfAnUnsureAddress(matches, clues, data, screenCandidates);
+        TakeTheAddressOfThePersonOfTheForm(matches, clues, data, screenCandidates, formFields);
         LeaveValuesReadFromImagesToTheUser(matches);
         return matches;
     }
@@ -267,7 +275,7 @@ public static partial class FormMatcher
 
     // « Prénom » on a page about « l'acquéreur » is read as « Prénom de l'acquéreur », only when the screen names that
     // role and the field asks a first name or a last name: a whole « Nom » could otherwise take a company
-    private static FormField WithRoleOfThePage(FormField field, string? pageRole, IReadOnlyList<Candidate> candidates, bool firstNameAskedApart)
+    private static FormField WithRoleOfThePage(FormField field, string? pageRole, IReadOnlyList<Candidate> candidates, bool isNameClear)
     {
         if (pageRole is null)
         {
@@ -275,7 +283,7 @@ public static partial class FormMatcher
         }
 
         var concepts = LabelConcepts.From(field.Label);
-        var asksPartOfAName = concepts.Contains(LabelConcepts.FirstName) || firstNameAskedApart;
+        var asksPartOfAName = concepts.Contains(LabelConcepts.FirstName) || isNameClear;
         if (!asksPartOfAName || !LabelConcepts.AsksOnlyForAPersonName(concepts))
         {
             return field;
@@ -340,6 +348,27 @@ public static partial class FormMatcher
                     Score = Math.Max(matches[index].Score, FieldMatcher.ConfidenceThreshold),
                     Reason = string.Empty,
                 };
+            }
+        }
+    }
+
+    private static bool AsksCompanyNumber(FieldClues clues)
+    {
+        return clues.Mentions("siren") || clues.Mentions("siret");
+    }
+
+    // « Contact : Karim Belaïd » under a company: the « NOM » next to « N° SIREN » is not the one of the person to call
+    // (seen on 17/12/2026 on the waste tracking form). It stays proposed, never written alone.
+    private static void LeavePersonInTheNameOfACompany(FieldMatch[] matches, FieldClues[] clues)
+    {
+        for (var index = 0; index < matches.Length; index++)
+        {
+            if (matches[index] is { IsConfident: true, Candidate: { Kind: CandidateKind.FullName } person }
+                && clues[index].HasNoSubjectBesides(LabelConcepts.Name)
+                && !clues[index].NamesItsRole(person.Label)
+                && !LabelConcepts.From(person.Label).Contains(LabelConcepts.Name))
+            {
+                matches[index] = matches[index] with { IsConfident = false, Reason = MatchReasons.Unsure(person) };
             }
         }
     }
@@ -425,6 +454,118 @@ public static partial class FormMatcher
                 matches[index] = matches[index] with { IsConfident = false, Reason = MatchReasons.CommuneOfUnsureAddress(commune) };
             }
         }
+    }
+
+    // Two addresses on screen, and a form that already names one person: its « Code postal » and « Commune » are those
+    // of the « Adresse : … » written right under that person, never those of the association or of the seller
+    private static void TakeTheAddressOfThePersonOfTheForm(FieldMatch[] matches, FieldClues[] clues, ReferenceData data, List<Candidate> screenCandidates, IReadOnlyList<FormField> formFields)
+    {
+        var formClues = formFields.Select(FieldClues.Of).ToList();
+        var postalCodes = Enumerable.Range(0, clues.Length).Where(index => IsPlainPostalCode(clues[index])).ToList();
+        var communes = Enumerable.Range(0, clues.Length).Where(index => IsPlainCommune(clues[index])).ToList();
+
+        // A second place, a second person or a company in the form: the address asked may be theirs
+        if (postalCodes.Count != 1 || communes.Count != 1
+            || matches[postalCodes[0]].IsConfident || matches[communes[0]].IsConfident
+            || formClues.Count(clue => clue.Mentions(LabelConcepts.PostalCode)) != 1
+            || formClues.Count(AsksFirstNameOnly) > 1
+            || formClues.Exists(clue => clue.ExpectedKinds.Contains(CandidateKind.Company))
+            || PersonOfTheForm(matches, clues, screenCandidates) is not { } person)
+        {
+            return;
+        }
+
+        var lines = screenCandidates.Where(candidate => string.Equals(ReferenceText.Normalize(candidate.AddressPerson), person, StringComparison.Ordinal)).ToList();
+        var codes = lines.Where(candidate => candidate.Kind == CandidateKind.Number && data.IsPostalCode(candidate.Value)).DistinctBy(candidate => candidate.Value, StringComparer.Ordinal).ToList();
+        var cities = lines.Where(candidate => candidate.Kind == CandidateKind.City).DistinctBy(candidate => candidate.Value, StringComparer.Ordinal).ToList();
+        if (codes.Count != 1 || cities.Count != 1 || !data.IsCommuneOf(codes[0].Value, cities[0].Value))
+        {
+            return;
+        }
+
+        matches[postalCodes[0]] = Sure(matches[postalCodes[0]], codes[0]);
+        matches[communes[0]] = Sure(matches[communes[0]], cities[0]);
+
+        // « Son adresse » above them: the street of that same address
+        var streets = lines.Where(candidate => candidate.Kind == CandidateKind.Text && candidate.Label.Length > 0)
+            .Select(candidate => (Candidate: candidate, End: AddressEndRegex().Match(candidate.Value)))
+            .Where(found => found.End.Success && string.Equals(found.End.Groups["postalCode"].Value, codes[0].Value, StringComparison.Ordinal))
+            .DistinctBy(found => found.Candidate.Value, StringComparer.Ordinal)
+            .ToList();
+        var addresses = Enumerable.Range(0, clues.Length).Where(index => clues[index].Mentions(LabelConcepts.Address) && clues[index].HasNoSubjectBesides(LabelConcepts.Address)).ToList();
+        if (streets.Count == 1 && addresses.Count == 1 && !matches[addresses[0]].IsConfident)
+        {
+            matches[addresses[0]] = Sure(matches[addresses[0]], streets[0].Candidate with { Value = streets[0].End.Groups["street"].Value.Trim() });
+        }
+    }
+
+    private static FieldMatch Sure(FieldMatch match, Candidate candidate)
+    {
+        return match with
+        {
+            Candidate = candidate,
+            IsConfident = true,
+            Score = Math.Max(match.Score, FieldMatcher.ConfidenceThreshold),
+            Reason = string.Empty,
+        };
+    }
+
+    private static bool IsPlainPostalCode(FieldClues clue)
+    {
+        return clue.Mentions(LabelConcepts.PostalCode) && clue.HasNoSubjectBesides(LabelConcepts.PostalCode);
+    }
+
+    private static bool IsPlainCommune(FieldClues clue)
+    {
+        return IsCommuneOfAnAddress(clue) && clue.HasNoSubjectBesides(LabelConcepts.City);
+    }
+
+    // The only person the sure fields talk about, by the date of birth or by the first name and the last name; none
+    // when they do not all name the same one
+    private static string? PersonOfTheForm(FieldMatch[] matches, FieldClues[] clues, List<Candidate> screenCandidates)
+    {
+        var people = new HashSet<string>(StringComparer.Ordinal);
+        Candidate? firstName = null;
+        string? lastName = null;
+        for (var index = 0; index < matches.Length; index++)
+        {
+            if (matches[index] is not { IsConfident: true, Candidate: { } candidate })
+            {
+                continue;
+            }
+
+            if (clues[index].Mentions(LabelConcepts.Birth) && candidate.BornPerson.Length > 0)
+            {
+                _ = people.Add(ReferenceText.Normalize(candidate.BornPerson));
+            }
+            else if (candidate.Kind == CandidateKind.FullName)
+            {
+                _ = people.Add(ReferenceText.Normalize(candidate.Value));
+            }
+            else if (candidate.Kind == CandidateKind.FirstName)
+            {
+                firstName = candidate;
+            }
+            else if (candidate.Kind == CandidateKind.LastName && !clues[index].Mentions(LabelConcepts.Birth))
+            {
+                lastName = candidate.Value;
+            }
+        }
+
+        if (firstName is not null && lastName is not null)
+        {
+            _ = people.Add(ReferenceText.Normalize($"{firstName.Value} {lastName}"));
+        }
+        else if (firstName is { Label.Length: > 0 })
+        {
+            // The first name alone, read under « Défendeur »: the whole name written under that same label
+            people.UnionWith(screenCandidates
+                .Where(candidate => candidate.Kind == CandidateKind.FullName && string.Equals(candidate.Label, firstName.Label, StringComparison.Ordinal)
+                    && candidate.Value.StartsWith(firstName.Value + " ", StringComparison.OrdinalIgnoreCase))
+                .Select(candidate => ReferenceText.Normalize(candidate.Value)));
+        }
+
+        return people.Count == 1 ? people.First() : null;
     }
 
     /// <summary>

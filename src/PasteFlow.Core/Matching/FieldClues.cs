@@ -149,6 +149,17 @@ public sealed partial class FieldClues
     }
 
     /// <summary>
+    /// Tells whether the field says nothing of whose value it asks: « Code postal », not « Code postal de livraison ».
+    /// </summary>
+    /// <param name="concept">The concept of the value itself.</param>
+    /// <returns><see langword="true"/> if the label talks about that value only.</returns>
+    public bool HasNoSubjectBesides(string concept)
+    {
+        // « Code postal » is read as the postal code and the plain word « code »
+        return LabelConcepts.SubjectOf(_mainConcepts).All(word => string.Equals(word, concept, StringComparison.Ordinal) || word is "code");
+    }
+
+    /// <summary>
     /// Tells whether the label of a value holds every word of the label of the field, as a sentence that names it:
     /// « Pendant l'arrêt je séjourne chez ma sœur » for « Adresse pendant l'arrêt (si différente) ». A label of a
     /// single word, such as « Adresse », is never named in full by a longer one: it may be anyone's.
