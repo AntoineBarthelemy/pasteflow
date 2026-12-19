@@ -9,7 +9,8 @@ namespace PasteFlow.App.Picking;
 /// </summary>
 /// <remarks>
 /// <para>Typing works in any application and leaves the clipboard untouched. Line breaks are typed as Maj+Entrée,
-/// so that a chat box does not send the message halfway.</para>
+/// so that a chat box does not send the message halfway. A long text, or one of several lines, is pasted at once by
+/// the clipboard instead, which the caller then fills with the value pasted, as a copy by the user would.</para>
 /// <para>The shortcut keys may still be held when the text is ready: typing waits until they are released, since
 /// Ctrl or Alt held down would turn the letters into shortcuts of the application.</para>
 /// </remarks>
@@ -23,6 +24,11 @@ internal sealed class KeyboardTextInserter : ITextInserter
     private const ushort VirtualKeyInsert = 0x2D;
     private const ushort VirtualKeyBack = 0x08;
     private const uint KeyEventExtended = 0x1;
+    private const ushort VirtualKeyControl = 0x11;
+    private const ushort VirtualKeyV = 0x56;
+
+    // A name, an e-mail or an address is typed, as a person would; a passage or a page is pasted at once
+    private const int LongTextLength = 40;
 
     private static readonly int[] ModifierKeys = { 0x10, 0x11, 0x12, 0x5B, 0x5C };
     private static readonly TimeSpan ReleaseTimeout = TimeSpan.FromSeconds(2);
@@ -56,16 +62,21 @@ internal sealed class KeyboardTextInserter : ITextInserter
 
         // A terminal is pasted into, as the user would with Shift+Insert: typed keys may be lost by it, and a line
         // break typed would run a command (seen on 12/11/2026 in Windows Terminal)
-        if (_clipboard is not null && TerminalWindows.IsTerminal(ForegroundProgram()))
+        var isTerminal = TerminalWindows.IsTerminal(ForegroundProgram());
+        if (_clipboard is not null && (isTerminal || IsPastedWhole(text)))
         {
             // Kept out of the history here: the caller copies it again as it should be kept
-            if (!await _clipboard.CopyAsync(text, isSensitive: true, cancellationToken).ConfigureAwait(false))
+            if (await _clipboard.CopyAsync(text, isSensitive: true, cancellationToken).ConfigureAwait(false))
+            {
+                var paste = PasteKeystrokes(isTerminal);
+                return NativeMethods.SendInput((uint)paste.Length, paste, Marshal.SizeOf<Input>()) == paste.Length;
+            }
+
+            // A clipboard held by another program: a terminal cannot be typed into, a long text is typed slowly
+            if (isTerminal)
             {
                 return false;
             }
-
-            var paste = PasteKeystrokes();
-            return NativeMethods.SendInput((uint)paste.Length, paste, Marshal.SizeOf<Input>()) == paste.Length;
         }
 
         var inputs = Keystrokes(text);
@@ -74,11 +85,34 @@ internal sealed class KeyboardTextInserter : ITextInserter
     }
 
     /// <summary>
-    /// Builds the keystrokes of Shift+Insert, the paste every terminal knows.
+    /// Tells whether a text is pasted in one go rather than typed: a long text typed key by key shows letter after
+    /// letter for a long time in some applications, as in a chat box (seen by Antoine on 18/12/2026).
     /// </summary>
-    /// <returns>The keystrokes.</returns>
-    internal static Input[] PasteKeystrokes()
+    /// <param name="text">The text to write.</param>
+    /// <returns><see langword="true"/> for a text of several lines or longer than a usual value.</returns>
+    internal static bool IsPastedWhole(string text)
     {
+        return text.Length > LongTextLength || text.Contains('\n', StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Builds the keystrokes of a paste: Shift+Insert, the one every terminal knows, or Ctrl+V elsewhere.
+    /// </summary>
+    /// <param name="isTerminal">Whether the window is a terminal.</param>
+    /// <returns>The keystrokes.</returns>
+    internal static Input[] PasteKeystrokes(bool isTerminal = true)
+    {
+        if (!isTerminal)
+        {
+            return new[]
+            {
+                Key(VirtualKeyControl, isUp: false),
+                Key(VirtualKeyV, isUp: false),
+                Key(VirtualKeyV, isUp: true),
+                Key(VirtualKeyControl, isUp: true),
+            };
+        }
+
         return new[]
         {
             Key(VirtualKeyShift, isUp: false),

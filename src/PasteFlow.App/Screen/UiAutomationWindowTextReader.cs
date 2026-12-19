@@ -208,25 +208,33 @@ internal sealed class UiAutomationWindowTextReader : IWindowTextReader
         var linksReading = rank == 0
             ? Task.FromResult<(string Address, IReadOnlyList<LinkText> Links)>((string.Empty, Array.Empty<LinkText>()))
             : Task.Run(() => WindowLinks.Read(window), cancellationToken);
-        return AddLinksAsync(reading, linksReading, Task.Delay(WindowTimeout, cancellationToken), rank);
+
+        // The blocks of the page too, the active window included: a card of the page beside the chat may be pasted in it
+        var elementsReading = Task.Run(() => WindowElements.Read(window), cancellationToken);
+        return AddLinksAsync(reading, linksReading, elementsReading, Task.Delay(WindowTimeout, cancellationToken), rank);
     }
 
     private static async Task<WindowText?> AddLinksAsync(
         Task<WindowText?> reading,
         Task<(string Address, IReadOnlyList<LinkText> Links)> linksReading,
+        Task<IReadOnlyList<string>> elementsReading,
         Task deadline,
         int rank)
     {
         // UI Automation calls cannot be interrupted: a late window ends its reading in the background
         var text = await reading.ConfigureAwait(false);
-        if (text is null || rank == 0)
+        if (text is null)
         {
             return text;
         }
 
-        // The links never make the text later than the time given to a window
-        var finished = await Task.WhenAny(linksReading, deadline).ConfigureAwait(false);
-        if (finished != linksReading)
+        // The blocks and the links never make the text later than the time given to a window
+        if (await Task.WhenAny(elementsReading, deadline).ConfigureAwait(false) == elementsReading)
+        {
+            text = text with { Elements = await elementsReading.ConfigureAwait(false) };
+        }
+
+        if (rank == 0 || await Task.WhenAny(linksReading, deadline).ConfigureAwait(false) != linksReading)
         {
             return text;
         }

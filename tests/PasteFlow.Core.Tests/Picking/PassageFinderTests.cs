@@ -120,6 +120,57 @@ public sealed class PassageFinderTests
     }
 
     [Fact]
+    public void Find_ElementCut_TakesTheWholeCardOfTheDashboard()
+    {
+        // Seen by Antoine on 18/12/2026: one card of the dashboard to paste in the chat, not the whole page
+        const string page = "Décisions\nRemplico\nremontée hier\nRemplico : 6 choix à faire\nLe contexte de la première carte.\nPlus tard\nPolos\nremontée ce matin\nPolos : prix du polo\nLe contexte de la deuxième carte.\nPlus tard";
+        var window = Window("Tableau de bord", 1, page) with
+        {
+            Elements = new[]
+            {
+                "Remplico\nremontée hier\nRemplico : 6 choix à faire\nLe contexte de la première carte.\nPlus tard",
+                "Polos\nremontée ce matin\nPolos : prix du polo\nLe contexte de la deuxième carte.\nPlus tard",
+            },
+        };
+        var finder = new PassageFinder(new[] { window }, Array.Empty<Candidate>());
+
+        Assert.Equal(
+            "Polos\nremontée ce matin\nPolos : prix du polo\nLe contexte de la deuxième carte.\nPlus tard",
+            finder.Find("prix du polo", PassageCut.Element)[0].Text);
+
+        // A line shown in both cards takes the card it is in, each one offered
+        Assert.Equal(
+            new[]
+            {
+                "Remplico\nremontée hier\nRemplico : 6 choix à faire\nLe contexte de la première carte.\nPlus tard",
+                "Polos\nremontée ce matin\nPolos : prix du polo\nLe contexte de la deuxième carte.\nPlus tard",
+            },
+            finder.Find("plus tard", PassageCut.Element).Select(passage => passage.Text));
+
+        // The line and the page stay offered: the user chooses
+        Assert.Equal("Polos : prix du polo", finder.Find("prix du polo", PassageCut.Line)[0].Text);
+        Assert.Equal(page, finder.Find("prix du polo", PassageCut.Page)[0].Text);
+    }
+
+    [Fact]
+    public void Find_ElementCut_WithoutABlock_TakesTheListOrTheLine()
+    {
+        var finder = new PassageFinder(new[] { Window("Notes", 1, "À prévoir :\n- pain\n- lait\nRendez-vous mardi") }, Array.Empty<Candidate>());
+
+        Assert.Equal("- pain\n- lait", finder.Find("lait", PassageCut.Element)[0].Text);
+        Assert.Equal("Rendez-vous mardi", finder.Find("mardi", PassageCut.Element)[0].Text);
+    }
+
+    [Fact]
+    public void Find_ElementCut_ABlockAsLargeAsThePage_IsNoElement()
+    {
+        var window = Window("Notes", 1, "Rendez-vous mardi\nSalle B") with { Elements = new[] { "Rendez-vous mardi\nSalle B" } };
+        var finder = new PassageFinder(new[] { window }, Array.Empty<Candidate>());
+
+        Assert.Equal("Rendez-vous mardi", finder.Find("mardi", PassageCut.Element)[0].Text);
+    }
+
+    [Fact]
     public void Find_ListCut_OutsideAList_TakesTheLine()
     {
         var finder = new PassageFinder(new[] { Window("Notes", 1, "Rendez-vous mardi à 10 h\nSalle B") }, Array.Empty<Candidate>());

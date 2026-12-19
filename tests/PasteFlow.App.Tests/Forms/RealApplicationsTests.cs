@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows.Automation;
+using System.Windows.Threading;
 using PasteFlow.App.Forms;
+using PasteFlow.App.Picking;
 using PasteFlow.App.Screen;
 using PasteFlow.Core.Picking;
 
@@ -37,6 +39,39 @@ public sealed class RealApplicationsTests
         Assert.True(fields.Count == 0, $"Champs lus : {string.Join(" ; ", fields.Select(field => $"{field.Kind} « {field.Label} »"))} (fenêtre « {app.Window!.Current.Name} »)");
         Assert.Contains("CMD-4471", UiAutomationWindowTextReader.ReadWindow(app.Handle, 1)?.Text ?? string.Empty, StringComparison.Ordinal);
         Assert.True(UiAutomationFormAccess.FillsItsWindow(app.Page(ControlType.Document)!));
+    }
+
+    [SkippableFact]
+    public async Task Notepad_ALongPassageIsPastedAtOnceAndLeftInTheClipboard()
+    {
+        // Seen by Antoine on 18/12/2026: a long passage typed key by key showed word after word for a long time
+        var notepad = Path.Combine(Environment.SystemDirectory, "notepad.exe");
+        Skip.IfNot(File.Exists(notepad), "Pas de Bloc-notes sur cette machine.");
+
+        using var app = RealApp.Open(notepad, EmptyFile("bloc-notes-long"));
+        Skip.If(app.Window is null, "Le Bloc-notes ne s'est pas ouvert.");
+        var page = app.Page(ControlType.Document) ?? app.Page(ControlType.Edit);
+        Assert.NotNull(page);
+        page!.SetFocus();
+
+        var passage = string.Join("\r\n", Enumerable.Range(1, 40).Select(line => $"Ligne {line} : commande CMD-{4400 + line} pour Hélène Moreau, livrée à Reims."));
+        using var clipboardThread = new ClipboardThread();
+        var inserter = new KeyboardTextInserter(new WindowsClipboard(clipboardThread.Dispatcher));
+
+        var watch = Stopwatch.StartNew();
+        Assert.True(await inserter.InsertAsync(passage, CancellationToken.None));
+
+        var deadline = DateTime.UtcNow + OpenTimeout;
+        var written = string.Empty;
+        while (!written.Contains("Ligne 40 :", StringComparison.Ordinal) && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(100);
+            written = page.TryGetCurrentPattern(TextPattern.Pattern, out var text) ? ((TextPattern)text).DocumentRange.GetText(-1) : string.Empty;
+        }
+
+        watch.Stop();
+        Assert.Equal(passage.Replace("\r\n", "\r", StringComparison.Ordinal), written.Replace("\r\n", "\r", StringComparison.Ordinal).TrimEnd('\r'));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Collé en {watch.Elapsed.TotalSeconds:0.0} s.");
     }
 
     [SkippableFact]
@@ -222,6 +257,13 @@ public sealed class RealApplicationsTests
         return path;
     }
 
+    private static string EmptyFile(string name)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pasteflow-reel-{name}-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(path, string.Empty, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        return path;
+    }
+
     private static string FakeRtf(string name)
     {
         var path = Path.Combine(Path.GetTempPath(), $"pasteflow-reel-{name}-{Guid.NewGuid():N}", "fiche.rtf");
@@ -238,6 +280,39 @@ public sealed class RealApplicationsTests
         var row = thirdColumn is null ? "CMD-4471;helene.moreau@moreau-conseil.fr" : $"CMD-4471;helene.moreau@moreau-conseil.fr;{thirdColumn}";
         File.WriteAllText(path, $"{header}\r\n{row}\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         return path;
+    }
+
+    /// <summary>
+    /// A user interface thread of its own, the only kind allowed to use the clipboard, as the one of the application.
+    /// </summary>
+    private sealed class ClipboardThread : IDisposable
+    {
+        private readonly Thread _thread;
+
+        public ClipboardThread()
+        {
+            using var started = new ManualResetEventSlim();
+            Dispatcher? dispatcher = null;
+            _thread = new Thread(() =>
+            {
+                dispatcher = Dispatcher.CurrentDispatcher;
+                started.Set();
+                Dispatcher.Run();
+            })
+            { IsBackground = true };
+            _thread.SetApartmentState(ApartmentState.STA);
+            _thread.Start();
+            _ = started.Wait(OpenTimeout);
+            Dispatcher = dispatcher ?? throw new InvalidOperationException("Le fil du presse-papier n'a pas démarré.");
+        }
+
+        public Dispatcher Dispatcher { get; }
+
+        public void Dispose()
+        {
+            Dispatcher.InvokeShutdown();
+            _ = _thread.Join(OpenTimeout);
+        }
     }
 
     /// <summary>

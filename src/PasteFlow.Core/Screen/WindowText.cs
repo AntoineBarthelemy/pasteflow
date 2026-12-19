@@ -43,6 +43,12 @@ public sealed record WindowText
     public IReadOnlyList<LinkText> Links { get; init; } = Array.Empty<LinkText>();
 
     /// <summary>
+    /// Gets the blocks of the page as the screen shows them, such as a card, a box or a section, each one its texts one
+    /// per line; empty when the window shows no such blocks.
+    /// </summary>
+    public IReadOnlyList<string> Elements { get; init; } = Array.Empty<string>();
+
+    /// <summary>
     /// Gets the name of the program the window belongs to, such as "steam" or "chrome", read from the program really
     /// running rather than from the title; only read for the active window, empty otherwise.
     /// </summary>

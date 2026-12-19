@@ -32,6 +32,8 @@ public sealed partial class PassageFinder
     private static readonly char[] PathTrimmedEndChars = { '.', ',', ';', ':' };
 
     private readonly List<Block> _blocks;
+    private readonly List<PageElement> _elements;
+    private List<(int First, int Last)>? _elementLines;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PassageFinder"/> class.
@@ -53,6 +55,9 @@ public sealed partial class PassageFinder
             .SelectMany(window => Lines(window.Text).Concat(window.Fields.SelectMany(field => Lines(field.Value)))
                 .Select(line => new Block(line, Fold(line), window.Title, window.Rank, ValueSpans(line, recognized).Concat(FilePathSpans(line)).ToList())))
             .Take(MaxBlocks)
+            .ToList();
+        _elements = windows
+            .SelectMany(window => window.Elements.Select(element => new PageElement(window.Title, window.Rank, Collapse(Fold(element)))))
             .ToList();
     }
 
@@ -593,6 +598,13 @@ public sealed partial class PassageFinder
         RegexTimeoutMilliseconds)]
     private static partial Regex UnitRegex();
 
+    // Folded text with one space between words, as the texts of a block are compared with the lines of the window (a
+    // folded line break is already a space)
+    private static string Collapse(string folded)
+    {
+        return string.Join(' ', folded.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     // The whole list around an item: the items next to it in the same window, as « 1. … », « 2) … », « - … » or « • … »
     private Passage? ListAround(int blockIndex)
     {
@@ -631,6 +643,84 @@ public sealed partial class PassageFinder
         };
     }
 
+    // The block of the page holding a line, as the screen shows it: the smallest block whose texts are, in their order,
+    // the lines around it. A line shown in several blocks, such as a button « Plus tard », belongs to the one it sits in.
+    private Passage? ElementAround(int blockIndex)
+    {
+        var block = _blocks[blockIndex];
+        (int First, int Last)? best = null;
+        foreach (var (first, last) in ElementLines())
+        {
+            if (first <= blockIndex && blockIndex <= last && (best is null || last - first < best.Value.Last - best.Value.First))
+            {
+                best = (first, last);
+            }
+        }
+
+        if (best is not { } lines)
+        {
+            return null;
+        }
+
+        var text = string.Join('\n', _blocks.Skip(lines.First).Take(lines.Last - lines.First + 1).Select(item => item.Text));
+        return new Passage
+        {
+            Text = text,
+            SourceName = block.SourceName,
+            SourceRank = block.SourceRank,
+            Block = text,
+            Start = 0,
+            End = text.Length,
+        };
+    }
+
+    // Where each block of the pages sits among the lines of its window: the lines that, one after the other, make up
+    // its texts; a block as large as its whole window is no block. Found once, when first asked.
+    private List<(int First, int Last)> ElementLines()
+    {
+        if (_elementLines is { } known)
+        {
+            return known;
+        }
+
+        var found = new List<(int First, int Last)>();
+        foreach (var element in _elements)
+        {
+            var windowLines = Enumerable.Range(0, _blocks.Count).Where(index => IsOfWindow(index, element)).ToList();
+            foreach (var first in windowLines)
+            {
+                var joined = string.Empty;
+                for (var last = first; last < _blocks.Count && IsOfWindow(last, element); last++)
+                {
+                    joined = joined.Length == 0 ? Collapse(_blocks[last].Folded) : $"{joined} {Collapse(_blocks[last].Folded)}";
+                    if (!element.Folded.StartsWith(joined, StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+
+                    if (joined.Length == element.Folded.Length)
+                    {
+                        if (last > first && last - first + 1 < windowLines.Count)
+                        {
+                            found.Add((first, last));
+                        }
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        _elementLines = found;
+        return found;
+    }
+
+    private bool IsOfWindow(int index, PageElement element)
+    {
+        return _blocks[index].SourceRank == element.SourceRank
+            && string.Equals(_blocks[index].SourceName, element.SourceName, StringComparison.Ordinal);
+    }
+
     // The whole text of the window holding a line, every line in its order
     private Passage PageAround(int blockIndex)
     {
@@ -657,6 +747,7 @@ public sealed partial class PassageFinder
         var passage = cut switch
         {
             PassageCut.List => ListAround(blockIndex) ?? Cut(block, start, end, PassageCut.Line),
+            PassageCut.Element => ElementAround(blockIndex) ?? ListAround(blockIndex) ?? Cut(block, start, end, PassageCut.Line),
             PassageCut.Page => PageAround(blockIndex),
             _ => Cut(block, start, end, cut),
         };
@@ -670,6 +761,8 @@ public sealed partial class PassageFinder
     }
 
     private sealed record Word(string Text, int Start, int End);
+
+    private sealed record PageElement(string SourceName, int SourceRank, string Folded);
 
     private sealed record Block(string Text, string Folded, string SourceName, int SourceRank, List<(int Start, int End)> Values);
 }

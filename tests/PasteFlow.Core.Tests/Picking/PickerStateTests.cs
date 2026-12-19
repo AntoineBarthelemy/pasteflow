@@ -91,7 +91,7 @@ public sealed class PickerStateTests
     }
 
     [Fact]
-    public void NextCut_WidensToTheSentenceThenTheLineThenTheListThenThePageThenBack()
+    public void NextCut_WidensToTheSentenceThenTheLineThenTheListThenTheElementThenThePageThenBack()
     {
         _state.SetQuery("agenda");
 
@@ -105,6 +105,11 @@ public sealed class PickerStateTests
         // Outside a list, the list cut keeps the line
         _state.NextCut();
         Assert.Equal(PassageCut.List, _state.Cut);
+        Assert.Equal(Text, _state.Selected?.Text);
+
+        // Outside a block of the page, the element cut keeps the line too
+        _state.NextCut();
+        Assert.Equal(PassageCut.Element, _state.Cut);
         Assert.Equal(Text, _state.Selected?.Text);
 
         _state.NextCut();

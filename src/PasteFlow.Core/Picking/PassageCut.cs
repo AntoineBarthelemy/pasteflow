@@ -27,6 +27,12 @@ public enum PassageCut
     List,
 
     /// <summary>
+    /// The whole block of the page holding the typed words, as the screen shows it, such as a card, a box or a section
+    /// (asked by Antoine on 18/12/2026); the list or the line when the page shows no block around it.
+    /// </summary>
+    Element,
+
+    /// <summary>
     /// The whole text of the window holding the typed words, such as a whole page or a whole message.
     /// </summary>
     Page,
